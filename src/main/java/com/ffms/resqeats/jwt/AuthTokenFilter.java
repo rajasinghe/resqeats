@@ -104,20 +104,9 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             // Clear any partially set context
             SecurityContextHolder.clearContext();
             
-            // Return consistent error response using ErrorResponse
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-
-            ErrorResponse errorResponse = ErrorResponse.fromException(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Unauthorized",
-                    ErrorCodes.AUTH_TOKEN_INVALID,
-                    "Authentication failed. Please login again.",
-                    request.getServletPath(),
-                    correlationId
-            );
-
-            objectMapper.writeValue(response.getOutputStream(), errorResponse);
+            // Spec error envelope (BACKEND_SPEC.md §3.6).
+            AuthEntryPointJwt.writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "UNAUTHENTICATED", "Authentication failed. Please log in again.");
         } finally {
             // CRITICAL: Always clear context after request completion
             SecurityContextHolder.clearContext();

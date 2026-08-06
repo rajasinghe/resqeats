@@ -45,39 +45,6 @@ spring:
     show-sql: false
     open-in-view: false
 
-  # ==================== Redis Configuration ====================
-  data:
-    redis:
-      host: uat-redis.resqeats.internal
-      port: 6379
-      password: ${REDIS_PASSWORD}
-      timeout: 60000
-
-  # ==================== Mail Configuration ====================
-  mail:
-    host: smtp.resqeats.internal
-    port: 587
-    username: uat-notifications@resqeats.com
-    password: ${MAIL_PASSWORD}
-    protocol: smtp
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-
-  # ==================== OAuth2 Configuration ====================
-  security:
-    oauth2:
-      client:
-        registration:
-          google:
-            client-id: ${GOOGLE_CLIENT_ID}
-            client-secret: ${GOOGLE_CLIENT_SECRET}
-            scope: profile,email
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
-
 # ==================== Server Configuration ====================
 server:
   port: 8089
@@ -131,14 +98,11 @@ payment:
   webhook:
     secret: ${PAYMENT_WEBHOOK_SECRET}
 
-# ==================== OAuth2 Redirect ====================
 app:
   logging:
     request:
       enabled: true
       log-headers: false
-  oauth2:
-    authorizedRedirectUri: https://uat.resqeats.com/oauth2/redirect
 
 # ==================== Swagger/OpenAPI (Enabled for UAT testing) ====================
 springdoc:

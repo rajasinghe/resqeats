@@ -48,39 +48,6 @@ spring:
       hibernate:
         generate_statistics: false
 
-  # ==================== Redis Configuration ====================
-  data:
-    redis:
-      host: ${REDIS_HOST:?REDIS_HOST is required}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      timeout: 60000
-
-  # ==================== Mail Configuration ====================
-  mail:
-    host: ${MAIL_HOST:?MAIL_HOST is required}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:?MAIL_USERNAME is required}
-    password: ${MAIL_PASSWORD:?MAIL_PASSWORD is required}
-    protocol: smtp
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-
-  # ==================== OAuth2 Configuration ====================
-  security:
-    oauth2:
-      client:
-        registration:
-          google:
-            client-id: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
-            client-secret: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
-            scope: profile,email
-            redirect-uri: ${OAUTH2_REDIRECT_URI:?OAUTH2_REDIRECT_URI is required}
-
 # ==================== Server Configuration ====================
 server:
   port: ${SERVER_PORT:8089}
@@ -133,11 +100,6 @@ resqeats:
 payment:
   webhook:
     secret: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET is required}
-
-# ==================== OAuth2 Redirect ====================
-app:
-  oauth2:
-    authorizedRedirectUri: ${APP_REDIRECT_URI:?APP_REDIRECT_URI is required}
 
 # ==================== Logging Configuration ====================
 logging:

@@ -3,9 +3,6 @@ package com.ffms.resqeats.config;
 import com.ffms.resqeats.jwt.AuthEntryPointJwt;
 import com.ffms.resqeats.jwt.AuthTokenFilter;
 import com.ffms.resqeats.security.CustomUserDetailsService;
-import com.ffms.resqeats.security.oauth2.CustomOAuth2UserService;
-import com.ffms.resqeats.security.oauth2.OAuth2AuthenticationFailureHandler;
-import com.ffms.resqeats.security.oauth2.OAuth2AuthenticationSuccessHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -56,12 +53,6 @@ public class SecurityConfig {
     @Autowired
     private AuthEntryPointJwt unauthorizedHandler;
 
-    @Autowired
-    private OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
-
-    @Autowired
-    private OAuth2AuthenticationFailureHandler oAuth2AuthenticationFailureHandler;
-    
     @Autowired
     private Environment environment;
 
@@ -120,7 +111,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, CustomOAuth2UserService customOAuth2UserService) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         // CRITICAL-003 FIX: CSRF disabled is acceptable for stateless JWT API
         // SameSite cookie protection added via application.properties
         http.csrf(csrf -> csrf.disable())
@@ -132,12 +123,11 @@ public class SecurityConfig {
                         boolean isProduction = Arrays.asList(environment.getActiveProfiles()).contains("prod");
                         
                         auth.requestMatchers(
-                                // Auth endpoints (public)
-                                "/auth/signin", "/auth/signup", "/auth/forgot-password",
-                                "/auth/reset-password", "/auth/refresh-token", "/auth/otp/**", "/auth/register",
-                                "/oauth2/**", "/login/oauth2/**", "/test/*",
+                                // Auth endpoints (public) — spec §6.1
+                                "/auth/register", "/auth/login", "/auth/refresh",
+                                "/test/*",
                                 // WebSocket endpoints
-                                "/ws/**", "/ws-native/**",
+                                "/ws/**", "/ws-native/**", "/realtime/**",
                                 // Public API endpoints (outlets and items discovery per SRS)
                                 "/outlets/nearby", "/outlets/search", "/outlets/{id}",
                                 "/items/nearby", "/items/{id}", "/outlets/{outletId}/items",
@@ -150,6 +140,9 @@ public class SecurityConfig {
 
                             // Public merchant discovery endpoints
                             auth.requestMatchers(HttpMethod.GET, "/merchants", "/merchants/*").permitAll();
+
+                            // Uploaded images are publicly fetchable (GET only); POST /uploads stays authed
+                            auth.requestMatchers(HttpMethod.GET, "/uploads/**").permitAll();
                         
                         // MEDIUM-008 FIX: Swagger/OpenAPI documentation - deny in production
                         if (isProduction) {
@@ -171,14 +164,7 @@ public class SecurityConfig {
                                 
                                 // All other requests require authentication
                                 .anyRequest().authenticated();
-                })
-                .oauth2Login(oauth2 -> oauth2
-                        .userInfoEndpoint(userInfo -> userInfo
-                                .userService(customOAuth2UserService)
-                        )
-                        .successHandler(oAuth2AuthenticationSuccessHandler)
-                        .failureHandler(oAuth2AuthenticationFailureHandler)
-                );
+                });
 
         http.authenticationProvider(authenticationProvider());
         http.addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);

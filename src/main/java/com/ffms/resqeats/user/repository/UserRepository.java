@@ -29,17 +29,6 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends BaseScopedRepository<User>, JpaSpecificationExecutor<User> {
 
-    /**
-     * Ensures required associations are fetched for DTO mapping.
-     * Without this, accessing {@code user.getMerchant()} / {@code user.getOutlet()} outside the repository
-     * transaction can trigger {@link org.hibernate.LazyInitializationException}.
-     */
-    @EntityGraph(attributePaths = {"merchant", "outlet"})
-    Optional<User> findById(Long id);
-
-    @EntityGraph(attributePaths = {"merchant", "outlet"})
-    Page<User> findAll(Specification<User> spec, Pageable pageable);
-
     @Override
     default void validateScope(User entity) {
         if (entity == null) return;

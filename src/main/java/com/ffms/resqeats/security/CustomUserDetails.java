@@ -5,7 +5,6 @@ import java.util.*;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 
 import com.ffms.resqeats.user.entity.User;
 import com.ffms.resqeats.user.enums.UserStatus;
@@ -15,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * Spring Security UserDetails implementation per SRS Section 6.2.
  * Uses Long for user identification and enum-based RBAC.
  */
-public class CustomUserDetails implements UserDetails, OAuth2User {
+public class CustomUserDetails implements UserDetails {
     private static final long serialVersionUID = 1L;
 
     private Long id;
@@ -30,10 +29,9 @@ public class CustomUserDetails implements UserDetails, OAuth2User {
     private String password;
 
     private Collection<? extends GrantedAuthority> authorities;
-    private Map<String, Object> attributes;
 
     public CustomUserDetails(Long id, String email, String phone, String password,
-                             Collection<? extends GrantedAuthority> authorities, 
+                             Collection<? extends GrantedAuthority> authorities,
                              String role, Long merchantId, Long outletId, UserStatus status) {
         this.id = id;
         this.email = email;
@@ -44,14 +42,6 @@ public class CustomUserDetails implements UserDetails, OAuth2User {
         this.merchantId = merchantId;
         this.outletId = outletId;
         this.status = status;
-    }
-
-    public CustomUserDetails(Long id, String email, String phone, String password,
-                             Collection<? extends GrantedAuthority> authorities, 
-                             String role, Long merchantId, Long outletId, UserStatus status,
-                             Map<String, Object> attributes) {
-        this(id, email, phone, password, authorities, role, merchantId, outletId, status);
-        this.attributes = attributes;
     }
 
     public static CustomUserDetails build(User user) {
@@ -74,23 +64,6 @@ public class CustomUserDetails implements UserDetails, OAuth2User {
                 user.getMerchantId(),
                 user.getOutletId(),
                 user.getStatus());
-    }
-
-    public static CustomUserDetails build(User user, Map<String, Object> attributes) {
-        CustomUserDetails details = build(user);
-        details.attributes = attributes;
-        return details;
-    }
-
-    // OAuth2User methods
-    @Override
-    public Map<String, Object> getAttributes() {
-        return attributes != null ? attributes : new HashMap<>();
-    }
-
-    @Override
-    public String getName() {
-        return email != null ? email : phone;
     }
 
     // UserDetails methods

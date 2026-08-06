@@ -1,89 +1,68 @@
 package com.ffms.resqeats.jwt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.ffms.resqeats.dto.common.ErrorResponse;
-import com.ffms.resqeats.exception.common.ErrorCodes;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.*;
+import org.springframework.security.authentication.AccountStatusException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * Custom authentication entry point for handling unauthorized access attempts.
- * Returns consistent error responses using the ErrorResponse DTO.
+ * Authentication entry point emitting the spec error envelope (BACKEND_SPEC.md §3.6):
+ * {@code { "error": { "code": "UNAUTHENTICATED", "message": ... } }}.
  */
 @Slf4j
 @Component
 public class AuthEntryPointJwt implements AuthenticationEntryPoint {
 
-    private static final String CORRELATION_ID_KEY = "correlationId";
-    private static final ObjectMapper objectMapper = createObjectMapper();
-    
-    private static ObjectMapper createObjectMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.registerModule(new JavaTimeModule());
-        return mapper;
-    }
+    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
-    public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
-            throws IOException, ServletException {
-
-        int statusCode;
+    public void commence(HttpServletRequest request, HttpServletResponse response,
+                         AuthenticationException authException) throws IOException {
+        int status;
+        String code;
         String message;
-        String errorCode;
 
-        if (authException instanceof AuthenticationCredentialsNotFoundException) {
-            statusCode = HttpServletResponse.SC_UNAUTHORIZED;
-            message = "Invalid or missing credentials";
-            errorCode = ErrorCodes.AUTH_INVALID_CREDENTIALS;
-        } else if (authException instanceof BadCredentialsException) {
-            statusCode = HttpServletResponse.SC_UNAUTHORIZED;
-            message = "Incorrect username or password";
-            errorCode = ErrorCodes.AUTH_INVALID_CREDENTIALS;
-        } else if (authException instanceof AccountStatusException) {
-            statusCode = HttpServletResponse.SC_FORBIDDEN;
-            message = "Account is disabled or locked";
-            errorCode = ErrorCodes.AUTH_ACCESS_DENIED;
+        if (authException instanceof AccountStatusException) {
+            status = HttpServletResponse.SC_FORBIDDEN;
+            code = "FORBIDDEN";
+            message = "Your account is disabled or locked.";
         } else if (authException instanceof InternalAuthenticationServiceException) {
-            statusCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-            message = "Internal authentication server error";
-            errorCode = ErrorCodes.SYSTEM_INTERNAL_ERROR;
-            log.error("Internal authentication error: {}", authException.getMessage(), authException);
-        } else if (authException instanceof InsufficientAuthenticationException) {
-            statusCode = HttpServletResponse.SC_UNAUTHORIZED;
-            message = "Full authentication is required to access this resource";
-            errorCode = ErrorCodes.AUTH_TOKEN_INVALID;
+            status = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+            code = "INTERNAL_ERROR";
+            message = "An unexpected error occurred. Please try again later.";
+            log.error("Internal authentication error", authException);
         } else {
-            statusCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-            message = "Internal server error";
-            errorCode = ErrorCodes.SYSTEM_INTERNAL_ERROR;
-            log.error("Unexpected authentication error: {}", authException.getMessage(), authException);
+            status = HttpServletResponse.SC_UNAUTHORIZED;
+            code = "UNAUTHENTICATED";
+            message = "Authentication is required.";
         }
 
+        writeError(response, status, code, message);
+    }
+
+    static void writeError(HttpServletResponse response, int status, String code, String message)
+            throws IOException {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setStatus(statusCode);
+        response.setStatus(status);
 
-        String correlationId = MDC.get(CORRELATION_ID_KEY);
-        ErrorResponse errorResponse = ErrorResponse.fromException(
-                statusCode,
-                statusCode == HttpServletResponse.SC_UNAUTHORIZED ? "Unauthorized" : 
-                    statusCode == HttpServletResponse.SC_FORBIDDEN ? "Forbidden" : "Internal Server Error",
-                errorCode,
-                message,
-                request.getServletPath(),
-                correlationId
-        );
+        Map<String, Object> body = Map.of("error", errorBody(code, message));
+        objectMapper.writeValue(response.getOutputStream(), body);
+    }
 
-        objectMapper.writeValue(response.getOutputStream(), errorResponse);
+    private static Map<String, Object> errorBody(String code, String message) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("code", code);
+        error.put("message", message);
+        return error;
     }
 }

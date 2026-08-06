@@ -1,0 +1,394 @@
+{
+  "info": {
+    "_postman_id": "resqeats-backend-collection-0001",
+    "name": "resQeats Backend (/api/v1)",
+    "description": "Spec-compliant resQeats backend.\n\nQuick start:\n1. Ensure the app is running (default http://localhost:8089/api/v1).\n2. Run **Auth > Login (customer)** or **Login (owner)** — the access/refresh tokens are captured automatically into collection variables and used as Bearer auth for every other request.\n3. Seed demo accounts (dev): customer@resqeats.com / owner@resqeats.com, password `password123`.\n\nVariables (Collection > Variables): baseUrl, accessToken, refreshToken, restaurantId, listingId, orderId, notificationId.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8089/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "restaurantId", "value": "1" },
+    { "key": "listingId", "value": "1" },
+    { "key": "orderId", "value": "1" },
+    { "key": "notificationId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register (customer)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"New Customer\",\n  \"email\": \"newcustomer@example.com\",\n  \"password\": \"password123\",\n  \"role\": \"customer\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          }
+        },
+        {
+          "name": "Register (owner)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "if (r.accessToken) pm.collectionVariables.set('accessToken', r.accessToken);",
+            "if (r.refreshToken) pm.collectionVariables.set('refreshToken', r.refreshToken);",
+            "if (r.user && r.user.restaurantId) pm.collectionVariables.set('restaurantId', r.user.restaurantId);"
+          ] } }],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"New Owner\",\n  \"email\": \"newowner@example.com\",\n  \"password\": \"password123\",\n  \"role\": \"owner\",\n  \"restaurant\": {\n    \"name\": \"My Rescue Kitchen\",\n    \"category\": \"Meals\",\n    \"address\": \"1 Market St, San Francisco, CA\"\n  }\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          }
+        },
+        {
+          "name": "Login (customer)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "if (r.accessToken) pm.collectionVariables.set('accessToken', r.accessToken);",
+            "if (r.refreshToken) pm.collectionVariables.set('refreshToken', r.refreshToken);",
+            "if (r.user && r.user.restaurantId) pm.collectionVariables.set('restaurantId', r.user.restaurantId);",
+            "pm.test('200 OK', () => pm.response.to.have.status(200));"
+          ] } }],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@resqeats.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login (owner)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "if (r.accessToken) pm.collectionVariables.set('accessToken', r.accessToken);",
+            "if (r.refreshToken) pm.collectionVariables.set('refreshToken', r.refreshToken);",
+            "if (r.user && r.user.restaurantId) pm.collectionVariables.set('restaurantId', r.user.restaurantId);",
+            "pm.test('200 OK', () => pm.response.to.have.status(200));"
+          ] } }],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"owner@resqeats.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Refresh tokens",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "if (r.accessToken) pm.collectionVariables.set('accessToken', r.accessToken);",
+            "if (r.refreshToken) pm.collectionVariables.set('refreshToken', r.refreshToken);"
+          ] } }],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] }
+          }
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listings (browse)",
+      "item": [
+        {
+          "name": "Browse listings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/listings?page=1&pageSize=20&sort=newest",
+              "host": ["{{baseUrl}}"],
+              "path": ["listings"],
+              "query": [
+                { "key": "category", "value": "Bakery", "disabled": true },
+                { "key": "search", "value": "sourdough", "disabled": true },
+                { "key": "maxPrice", "value": "10", "disabled": true },
+                { "key": "sort", "value": "newest", "description": "expiringSoon | priceAsc | priceDesc | newest" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get listing by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/listings/{{listingId}}", "host": ["{{baseUrl}}"], "path": ["listings", "{{listingId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Restaurants",
+      "item": [
+        {
+          "name": "Browse restaurants",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants"],
+              "query": [
+                { "key": "category", "value": "Bakery", "disabled": true },
+                { "key": "search", "value": "tartine", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get restaurant by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/restaurants/{{restaurantId}}", "host": ["{{baseUrl}}"], "path": ["restaurants", "{{restaurantId}}"] }
+          }
+        },
+        {
+          "name": "Restaurant active listings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/restaurants/{{restaurantId}}/listings", "host": ["{{baseUrl}}"], "path": ["restaurants", "{{restaurantId}}", "listings"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner - Listings",
+      "item": [
+        {
+          "name": "List own listings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owner/listings?page=1&pageSize=20", "host": ["{{baseUrl}}"], "path": ["owner", "listings"], "query": [ { "key": "page", "value": "1" }, { "key": "pageSize", "value": "20" } ] }
+          }
+        },
+        {
+          "name": "Create listing",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "if (r.id) pm.collectionVariables.set('listingId', r.id);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Cinnamon Roll Six-Pack\",\n  \"description\": \"Six warm cinnamon rolls with cream cheese glaze.\",\n  \"category\": \"Bakery\",\n  \"imageUrl\": \"https://picsum.photos/seed/rolls/800/600\",\n  \"originalPrice\": 18,\n  \"discountedPrice\": 7.5,\n  \"quantityAvailable\": 5,\n  \"expiresAt\": \"2030-01-01T20:00:00.000Z\",\n  \"co2SavedKg\": 1.0\n}" },
+            "url": { "raw": "{{baseUrl}}/owner/listings", "host": ["{{baseUrl}}"], "path": ["owner", "listings"] }
+          }
+        },
+        {
+          "name": "Update listing",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"discountedPrice\": 6.0,\n  \"quantityAvailable\": 8\n}" },
+            "url": { "raw": "{{baseUrl}}/owner/listings/{{listingId}}", "host": ["{{baseUrl}}"], "path": ["owner", "listings", "{{listingId}}"] }
+          }
+        },
+        {
+          "name": "Archive listing (status toggle)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"archived\"\n}" },
+            "url": { "raw": "{{baseUrl}}/owner/listings/{{listingId}}", "host": ["{{baseUrl}}"], "path": ["owner", "listings", "{{listingId}}"] }
+          }
+        },
+        {
+          "name": "Delete listing",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owner/listings/{{listingId}}", "host": ["{{baseUrl}}"], "path": ["owner", "listings", "{{listingId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders (customer)",
+      "item": [
+        {
+          "name": "Place order",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "if (r.id) pm.collectionVariables.set('orderId', r.id);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"items\": [\n    { \"listingId\": 1, \"quantity\": 2 }\n  ],\n  \"pickupTime\": \"ASAP (15-20 min)\"\n}" },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] }
+          }
+        },
+        {
+          "name": "List my orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders"],
+              "query": [ { "key": "status", "value": "pending", "disabled": true }, { "key": "page", "value": "1" }, { "key": "pageSize", "value": "20" } ]
+            }
+          }
+        },
+        {
+          "name": "Get order by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/orders/{{orderId}}", "host": ["{{baseUrl}}"], "path": ["orders", "{{orderId}}"] }
+          }
+        },
+        {
+          "name": "Cancel order (pending only)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/orders/{{orderId}}/cancel", "host": ["{{baseUrl}}"], "path": ["orders", "{{orderId}}", "cancel"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner - Orders",
+      "item": [
+        {
+          "name": "List restaurant orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/orders?status=pending&page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "orders"],
+              "query": [ { "key": "status", "value": "pending", "description": "pending|accepted|preparing|ready|completed|rejected|cancelled" }, { "key": "page", "value": "1" }, { "key": "pageSize", "value": "20" } ]
+            }
+          }
+        },
+        {
+          "name": "Get order by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owner/orders/{{orderId}}", "host": ["{{baseUrl}}"], "path": ["owner", "orders", "{{orderId}}"] }
+          }
+        },
+        {
+          "name": "Accept order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owner/orders/{{orderId}}/accept", "host": ["{{baseUrl}}"], "path": ["owner", "orders", "{{orderId}}", "accept"] }
+          }
+        },
+        {
+          "name": "Reject order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owner/orders/{{orderId}}/reject", "host": ["{{baseUrl}}"], "path": ["owner", "orders", "{{orderId}}", "reject"] }
+          }
+        },
+        {
+          "name": "Advance status",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"preparing\"\n}" },
+            "url": { "raw": "{{baseUrl}}/owner/orders/{{orderId}}/status", "host": ["{{baseUrl}}"], "path": ["owner", "orders", "{{orderId}}", "status"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner - Reports",
+      "item": [
+        {
+          "name": "Sales report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/reports/sales",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "reports", "sales"],
+              "query": [ { "key": "from", "value": "2026-01-01", "disabled": true }, { "key": "to", "value": "2026-12-31", "disabled": true } ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "List notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications"],
+              "query": [ { "key": "unread", "value": "true", "disabled": true }, { "key": "page", "value": "1" }, { "key": "pageSize", "value": "20" } ]
+            }
+          }
+        },
+        {
+          "name": "Mark notification read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/notifications/{{notificationId}}/read", "host": ["{{baseUrl}}"], "path": ["notifications", "{{notificationId}}", "read"] }
+          }
+        },
+        {
+          "name": "Mark all read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/notifications/read-all", "host": ["{{baseUrl}}"], "path": ["notifications", "read-all"] }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -48,20 +48,6 @@ spring:
       secure: true
       http-only: true
 
-  # ==================== Mail Configuration ====================
-  mail:
-    default-encoding: UTF-8
-    host: smtp.gmail.com
-    port: 587
-    protocol: smtp
-    test-connection: false
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-
   # ==================== Data Web Configuration ====================
   data:
     web:
@@ -154,8 +140,6 @@ management:
       show-details: never
       show-components: never
   health:
-    redis:
-      enabled: true
     db:
       enabled: true
 
@@ -180,8 +164,6 @@ app:
       enabled: true
       log-headers: false
       exclude-patterns: /actuator/**,/swagger-ui/**
-  oauth2:
-    authorizedRedirectUri: ${OAUTH2_REDIRECT_URI:http://localhost:5173/oauth2/redirect}
 
 # ==================== Payment Webhook Configuration ====================
 payment:

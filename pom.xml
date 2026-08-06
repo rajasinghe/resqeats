@@ -15,6 +15,9 @@
 
 	<properties>
 		<java.version>17</java.version>
+		<!-- Override Spring Boot 3.1's managed Lombok (1.18.28) which fails on JDK 21+/22
+		     with "JCTree$JCImport ... qualid". 1.18.34 supports JDK 8-23. -->
+		<lombok.version>1.18.34</lombok.version>
 	</properties>
 
 	<dependencies>
@@ -30,11 +33,6 @@
 
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-oauth2-client</artifactId>
-		</dependency>
-
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
 
@@ -42,7 +40,6 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>
 		</dependency>
-
 
 
 		<dependency>
@@ -77,12 +74,6 @@
 			<scope>test</scope>
 		</dependency>
 
-		<dependency>
-			<groupId>org.springframework.data</groupId>
-			<artifactId>spring-data-envers</artifactId>
-			<version>3.0.8</version>
-		</dependency>
-
 		<!-- Password Validation -->
 		<dependency>
 			<groupId>org.passay</groupId>
@@ -108,18 +99,6 @@
 			<artifactId>lombok</artifactId>
 		</dependency>
 
-		<!-- Email -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-mail</artifactId>
-		</dependency>
-
-		<!-- thymeleaf -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-thymeleaf</artifactId>
-		</dependency>
-
 		<!-- model mapper -->
 		<dependency>
 			<groupId>org.modelmapper</groupId>
@@ -138,12 +117,6 @@
 			<groupId>com.mysql</groupId>
 			<artifactId>mysql-connector-j</artifactId>
 			<scope>runtime</scope>
-		</dependency>
-
-		<!-- Redis for caching and inventory -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-redis</artifactId>
 		</dependency>
 
 		<!-- WebSocket for real-time updates -->
@@ -176,18 +149,6 @@
 		<dependency>
 			<groupId>com.github.ben-manes.caffeine</groupId>
 			<artifactId>caffeine</artifactId>
-		</dependency>
-
-		<!-- ShedLock for distributed scheduled task locking -->
-		<dependency>
-			<groupId>net.javacrumbs.shedlock</groupId>
-			<artifactId>shedlock-spring</artifactId>
-			<version>5.10.0</version>
-		</dependency>
-		<dependency>
-			<groupId>net.javacrumbs.shedlock</groupId>
-			<artifactId>shedlock-provider-redis-spring</artifactId>
-			<version>5.10.0</version>
 		</dependency>
 
 		<!-- Spring Actuator for health checks -->

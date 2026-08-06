@@ -14,7 +14,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/resqeats?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     username: root
-    password: root123
+    password: "Supter2979/"
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 5
@@ -27,39 +27,23 @@ spring:
   # ==================== JPA Configuration ====================
   jpa:
     hibernate:
-      ddl-auto: none
+      # 'update' so the spec marketplace tables (mkt_*) are created in dev.
+      # Prod uses schema migrations (ddl-auto: validate) — see application-prod.yml.
+      ddl-auto: update
     show-sql: true
 
-  # ==================== Redis Configuration ====================
-  data:
-    redis:
-      host: localhost
-      port: 6379
-      password: "password"
-      timeout: 60000
-
-  # ==================== Mail Configuration ====================
-  # Use MailHog or similar local mail server for testing
-  mail:
-    username: test@resqeats.com
-    password: test-password
+  # ==================== JSON Serialization ====================
+  # Emit ISO-8601 UTC timestamps (BACKEND_SPEC.md §3.2); the frontend calls new Date(...).
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: UTC
 
   # ==================== Session/Cookie Configuration ====================
   # Local dev uses plain HTTP, so cookies cannot be marked 'secure'.
   session:
     cookie:
       secure: false
-
-  # ==================== OAuth2 Configuration ====================
-  security:
-    oauth2:
-      client:
-        registration:
-          google:
-            client-id: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
-            client-secret: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
-            scope: profile,email
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
 
 # ==================== Application Configuration ====================
 resqeats:
@@ -107,5 +91,3 @@ app:
     request:
       enabled: true
       log-headers: true
-  oauth2:
-    authorizedRedirectUri: ${OAUTH2_REDIRECT_URI:http://localhost:5173/oauth2/redirect}

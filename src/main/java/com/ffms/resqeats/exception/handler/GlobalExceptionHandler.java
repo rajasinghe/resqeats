@@ -3,13 +3,10 @@ package com.ffms.resqeats.exception.handler;
 import com.ffms.resqeats.common.logging.AppLogger;
 import com.ffms.resqeats.common.logging.CorrelationIdFilter;
 import com.ffms.resqeats.dto.common.ErrorResponse;
-import com.ffms.resqeats.exception.cart.CartException;
 import com.ffms.resqeats.exception.common.BaseException;
 import com.ffms.resqeats.exception.common.ErrorCodes;
 import com.ffms.resqeats.exception.common.NotFoundException;
 import com.ffms.resqeats.common.exception.BusinessException;
-import com.ffms.resqeats.exception.order.OrderException;
-import com.ffms.resqeats.exception.payment.PaymentException;
 import com.ffms.resqeats.exception.security.RefreshTokenException;
 import com.ffms.resqeats.exception.security.TokenExpiredException;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -21,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.mail.MailSendException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
@@ -179,26 +175,6 @@ public class GlobalExceptionHandler {
                 ex.getErrorCode(), ex.getMessage(), request);
     }
 
-    @ExceptionHandler(CartException.class)
-    public ResponseEntity<ErrorResponse> handleCartException(
-            CartException ex, HttpServletRequest request) {
-        return handleBaseException(ex, request, HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(OrderException.class)
-    public ResponseEntity<ErrorResponse> handleOrderException(
-            OrderException ex, HttpServletRequest request) {
-        return handleBaseException(ex, request, HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(PaymentException.class)
-    public ResponseEntity<ErrorResponse> handlePaymentException(
-            PaymentException ex, HttpServletRequest request) {
-        appLogger.logError("PAYMENT", "Payment", ex.getMessage());
-        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Bad Request",
-                ex.getErrorCode(), ex.getMessage(), request);
-    }
-
     // ===================== JWT Exceptions =====================
 
     @ExceptionHandler(MalformedJwtException.class)
@@ -236,17 +212,6 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Unauthorized",
                 ErrorCodes.AUTH_TOKEN_INVALID,
                 "Authentication failed. Please login again.", request);
-    }
-
-    // ===================== Mail Exception =====================
-
-    @ExceptionHandler(MailSendException.class)
-    public ResponseEntity<ErrorResponse> handleMailSendException(
-            MailSendException ex, HttpServletRequest request) {
-        appLogger.error("Mail send error: {}", ex.getMessage());
-        return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error",
-                ErrorCodes.NOTIFICATION_SEND_FAILED,
-                "Failed to send email. Please try again later.", request);
     }
 
     // ===================== Catch-All Exception Handler =====================
