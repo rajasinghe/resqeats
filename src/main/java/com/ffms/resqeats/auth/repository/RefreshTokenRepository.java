@@ -1,6 +1,7 @@
 package com.ffms.resqeats.auth.repository;
 
 import com.ffms.resqeats.auth.entity.RefreshToken;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,7 +15,7 @@ import java.util.Optional;
  * Refresh token repository per SRS Section 6.2.
  */
 @Repository
-public interface RefreshTokenRepository extends com.ffms.resqeats.common.repository.BaseScopedRepository<RefreshToken> {
+public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
     Optional<RefreshToken> findByToken(String token);
 
@@ -34,10 +35,4 @@ public interface RefreshTokenRepository extends com.ffms.resqeats.common.reposit
     @Modifying
     @Query("DELETE FROM RefreshToken r WHERE r.expiresAt < :now")
     int deleteAllExpiredBefore(@Param("now") LocalDateTime now);
-
-    @Override
-    default void validateScope(RefreshToken entity) {
-        if (entity == null) return;
-        requireUserScope(entity.getUserId());
-    }
 }

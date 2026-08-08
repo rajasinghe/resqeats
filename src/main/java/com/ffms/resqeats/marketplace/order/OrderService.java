@@ -124,7 +124,7 @@ public class OrderService {
         Instant now = Instant.now();
         Order order = Order.builder()
                 .customerId(customerId)
-                .customerName(customer.getFullName())
+                .customerName(customer.getName())
                 .restaurantId(restaurant.getId())
                 .restaurantName(restaurant.getName())
                 .items(orderItems)
@@ -140,17 +140,16 @@ public class OrderService {
         // Notify the owner (new_order) and push order:new to the restaurant room.
         realtimeService.toRestaurant(restaurant.getId(), "order:new", dto);
         notificationService.createAndEmit(restaurant.getOwnerId(), NotificationType.new_order,
-                "New order", "New order from " + customer.getFullName() + ".", order.getId());
+                "New order", "New order from " + customer.getName() + ".", order.getId());
         return dto;
     }
 
     @Transactional(readOnly = true)
     public PageEnvelope<OrderDto> listForCustomer(Long customerId, String status, int page, int pageSize) {
         Pageable pageable = PageRequest.of(page - 1, pageSize);
+        // parseStatus validates the value; null means "any status".
         OrderStatus filter = parseStatus(status);
-        Page<Order> results = (filter == null)
-                ? orderRepository.findByCustomerIdOrderByCreatedAtDesc(customerId, pageable)
-                : orderRepository.findByCustomerIdAndStatusOrderByCreatedAtDesc(customerId, filter, pageable);
+        Page<Order> results = orderRepository.findForCustomer(customerId, filter, pageable);
         return PageEnvelope.from(results, orderMapper::toDto);
     }
 
@@ -188,9 +187,7 @@ public class OrderService {
         Restaurant restaurant = restaurantService.requireOwnedRestaurant(ownerId);
         Pageable pageable = PageRequest.of(page - 1, pageSize);
         OrderStatus filter = parseStatus(status);
-        Page<Order> results = (filter == null)
-                ? orderRepository.findByRestaurantIdOrderByCreatedAtDesc(restaurant.getId(), pageable)
-                : orderRepository.findByRestaurantIdAndStatusOrderByCreatedAtDesc(restaurant.getId(), filter, pageable);
+        Page<Order> results = orderRepository.findForRestaurant(restaurant.getId(), filter, pageable);
         return PageEnvelope.from(results, orderMapper::toDto);
     }
 

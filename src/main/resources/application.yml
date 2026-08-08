@@ -147,7 +147,9 @@ management:
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{correlationId:-}] %-5level %logger{36} - %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{correlationId:-}] %-5level %logger{36} - %msg%n"
+    # %replace strips ANSI escapes so the coloured request blocks stay readable
+    # on disk. Console keeps them; the file never sees them.
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{correlationId:-}] %-5level %logger{36} - %replace(%msg){'\\x1B\\[[0-9;]*m',''}%n"
   file:
     name: logs/resqeats.log
     path: logs
@@ -163,7 +165,11 @@ app:
     request:
       enabled: true
       log-headers: false
-      exclude-patterns: /actuator/**,/swagger-ui/**
+      # Pretty print JSON request bodies. Sensitive fields (password, tokens,
+      # card details) are always redacted — see PayloadFormatter.
+      log-payload: false
+      max-payload-bytes: 10000
+      exclude-patterns: /actuator/**,/swagger-ui/**,/v3/api-docs/**
 
 # ==================== Payment Webhook Configuration ====================
 payment:

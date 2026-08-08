@@ -68,9 +68,8 @@ public class AuthService {
                 .email(email)
                 .passwordHash(passwordEncoder.encode(req.getPassword()))
                 .role(SpecRole.toUserRole(role))
-                .firstName(req.getName())
+                .name(req.getName())
                 .status(UserStatus.ACTIVE)
-                .emailVerified(false)
                 .build();
         user = userRepository.save(user);
 

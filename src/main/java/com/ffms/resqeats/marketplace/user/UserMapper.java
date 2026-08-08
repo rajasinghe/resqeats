@@ -28,10 +28,9 @@ public class UserMapper {
         }
         return PublicUserDto.builder()
                 .id(String.valueOf(user.getId()))
-                .name(user.getFullName())
+                .name(user.getName())
                 .email(user.getEmail())
                 .role(SpecRole.fromUserRole(user.getRole()))
-                .avatarUrl(user.getProfileImageUrl())
                 .restaurantId(restaurantId)
                 .createdAt(user.getCreatedAt() != null
                         ? user.getCreatedAt().toInstant(java.time.ZoneOffset.UTC) : null)

@@ -2,19 +2,15 @@ package com.ffms.resqeats.config;
 
 import com.ffms.resqeats.jwt.AuthEntryPointJwt;
 import com.ffms.resqeats.jwt.AuthTokenFilter;
-import com.ffms.resqeats.security.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
-import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,31 +20,36 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.List;
 import java.util.Arrays;
+import java.util.List;
 
 /**
- * Centralized Security Configuration.
- * 
- * Role Hierarchy: SUPER_ADMIN > ADMIN > MERCHANT_USER > OUTLET_USER > CUSTOMER_USER
- * 
- * Security Rules:
- * - Public endpoints: auth, oauth2, public item/outlet discovery
- * - SUPER_ADMIN: unrestricted access (audited)
- * - ADMIN: global access (audited)
- * - MERCHANT_USER: merchant-scoped access
- * - OUTLET_USER: outlet-scoped access
- * - CUSTOMER_USER: user-scoped access
- * 
- * CRITICAL-003 FIX: Added SameSite cookie configuration for OAuth2 flows.
- * MEDIUM-008 FIX: Swagger UI protection based on profile.
+ * Security configuration.
+ *
+ * <p>Two roles, no hierarchy: {@code CUSTOMER_USER} and {@code MERCHANT_USER}
+ * (see {@link com.ffms.resqeats.user.enums.UserRole}).</p>
+ *
+ * <p>The rules below decide only whether a request is public or authenticated.
+ * <em>Which</em> of the two roles may reach an endpoint is declared at the
+ * controller with {@code @CustomerOnly} / {@code @OwnerOnly}, so the role
+ * policy sits next to the handler it protects instead of in a URL table that
+ * drifts away from it.</p>
+ *
+ * <p>Row ownership ("is this <em>your</em> restaurant?") is not handled here —
+ * the owner services scope every query by {@code Restaurant.ownerId}.</p>
  */
 @Configuration
-@EnableMethodSecurity(prePostEnabled = true, securedEnabled = true)
+@EnableMethodSecurity
 public class SecurityConfig {
-    
-    @Autowired
-    CustomUserDetailsService userDetailsService;
+
+    /** Unauthenticated endpoints. */
+    private static final String[] PUBLIC_POST = {
+            "/auth/register", "/auth/login", "/auth/refresh", "/auth/logout"
+    };
+
+    private static final String[] SWAGGER = {
+            "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/v3/api-docs.yaml"
+    };
 
     @Autowired
     private AuthEntryPointJwt unauthorizedHandler;
@@ -56,43 +57,15 @@ public class SecurityConfig {
     @Autowired
     private Environment environment;
 
-    /**
-     * Role hierarchy definition.
-     * Higher roles inherit permissions from lower roles.
-     */
-    @Bean
-    public RoleHierarchy roleHierarchy() {
-        RoleHierarchyImpl hierarchy = new RoleHierarchyImpl();
-        hierarchy.setHierarchy(
-            "ROLE_SUPER_ADMIN > ROLE_ADMIN\n" +
-            "ROLE_ADMIN > ROLE_MERCHANT_USER\n" +
-            "ROLE_MERCHANT_USER > ROLE_OUTLET_USER\n" +
-            "ROLE_OUTLET_USER > ROLE_CUSTOMER_USER"
-        );
-        return hierarchy;
-    }
-
     @Bean
     public AuthTokenFilter authenticationJwtTokenFilter() {
         return new AuthTokenFilter();
     }
 
-    @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
-        authProvider.setUserDetailsService(userDetailsService);
-        authProvider.setPasswordEncoder(passwordEncoder());
-        return authProvider;
-    }
-
-    @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration authConfig) throws Exception {
-        return authConfig.getAuthenticationManager();
-    }
-
+    /** Used by AuthService to hash and verify passwords. */
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12); // BCrypt with strength 12
+        return new BCryptPasswordEncoder(12);
     }
 
     @Bean
@@ -112,61 +85,31 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        // CRITICAL-003 FIX: CSRF disabled is acceptable for stateless JWT API
-        // SameSite cookie protection added via application.properties
-        http.csrf(csrf -> csrf.disable())
-                .cors(cors -> {})
+        boolean isProduction = Arrays.asList(environment.getActiveProfiles()).contains("prod");
+
+        // CSRF disabled is correct for a stateless bearer-token API.
+        http.csrf(AbstractHttpConfigurer::disable)
+                .cors(Customizer.withDefaults())
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
-                        // MEDIUM-008 FIX: Swagger UI only accessible in non-prod environments
-                        boolean isProduction = Arrays.asList(environment.getActiveProfiles()).contains("prod");
-                        
-                        auth.requestMatchers(
-                                // Auth endpoints (public) — spec §6.1
-                                "/auth/register", "/auth/login", "/auth/refresh",
-                                "/test/*",
-                                // WebSocket endpoints
-                                "/ws/**", "/ws-native/**", "/realtime/**",
-                                // Public API endpoints (outlets and items discovery per SRS)
-                                "/outlets/nearby", "/outlets/search", "/outlets/{id}",
-                                "/items/nearby", "/items/{id}", "/outlets/{outletId}/items",
-                                "/outlets/{outletId}/items/available",
-                                // Payment webhook endpoint (called by payment gateway)
-                                "/payments/webhook",
-                                // Health check
-                                "/actuator/health"
-                        ).permitAll();
+                    auth.requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll();
+                    // Uploaded images are publicly fetchable; POST /uploads stays authenticated.
+                    auth.requestMatchers(HttpMethod.GET, "/uploads/**").permitAll();
+                    auth.requestMatchers("/ws/**", "/ws-native/**", "/realtime/**").permitAll();
+                    auth.requestMatchers("/actuator/health").permitAll();
 
-                            // Public merchant discovery endpoints
-                            auth.requestMatchers(HttpMethod.GET, "/merchants", "/merchants/*").permitAll();
+                    // API docs are unavailable in production.
+                    if (isProduction) {
+                        auth.requestMatchers(SWAGGER).denyAll();
+                    } else {
+                        auth.requestMatchers(SWAGGER).permitAll();
+                    }
 
-                            // Uploaded images are publicly fetchable (GET only); POST /uploads stays authed
-                            auth.requestMatchers(HttpMethod.GET, "/uploads/**").permitAll();
-                        
-                        // MEDIUM-008 FIX: Swagger/OpenAPI documentation - deny in production
-                        if (isProduction) {
-                            auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/v3/api-docs.yaml")
-                                .denyAll();
-                        } else {
-                            auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/v3/api-docs.yaml")
-                                .permitAll();
-                        }
-                                
-                        // SUPER_ADMIN only endpoints
-                        auth.requestMatchers("/admin/super/**").hasRole("SUPER_ADMIN")
-                                
-                                // ADMIN or higher endpoints
-                                .requestMatchers("/admin/**").hasRole("ADMIN")
-
-                                // All API endpoints require authentication by default;
-                                .requestMatchers("/users/**", "/cart/**", "/orders/**", "/admin/**", "/items/**", "/payments/**", "/notifications/**").authenticated()
-                                
-                                // All other requests require authentication
-                                .anyRequest().authenticated();
+                    // Everything else needs a valid token; the role check is on the controller.
+                    auth.anyRequest().authenticated();
                 });
 
-        http.authenticationProvider(authenticationProvider());
         http.addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -25,9 +25,14 @@ public class RestaurantService {
 
     @Transactional(readOnly = true)
     public PageEnvelope<RestaurantDto> browse(String category, String search, int page, int pageSize) {
+        // "name" is both the entity field and the column, so it is a valid sort
+        // key for the native browse query.
         Pageable pageable = PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.ASC, "name"));
         String cat = (category == null || category.isBlank()) ? null : category.trim();
-        String q = (search == null || search.isBlank()) ? null : search.trim();
+        // The query does a bare LIKE, so build the pattern here.
+        String q = (search == null || search.isBlank())
+                ? null
+                : "%" + search.trim().toLowerCase() + "%";
         Page<Restaurant> results = restaurantRepository.browse(cat, q, pageable);
         return PageEnvelope.from(results, restaurantMapper::toDto);
     }

@@ -11,58 +11,50 @@ import com.ffms.resqeats.user.enums.UserStatus;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 /**
- * Spring Security UserDetails implementation per SRS Section 6.2.
- * Uses Long for user identification and enum-based RBAC.
+ * The authenticated principal. Injected into handlers with {@code @CurrentUser}.
+ *
+ * <p>Carries a single authority, {@code ROLE_CUSTOMER_USER} or
+ * {@code ROLE_MERCHANT_USER}, which is what {@code @CustomerOnly} and
+ * {@code @OwnerOnly} test.</p>
  */
 public class CustomUserDetails implements UserDetails {
     private static final long serialVersionUID = 1L;
 
-    private Long id;
-    private String email;
-    private String phone;
-    private String role;
-    private Long merchantId;
-    private Long outletId;
-    private UserStatus status;
+    private final Long id;
+    private final String email;
+    private final String phone;
+    private final String role;
+    private final UserStatus status;
 
     @JsonIgnore
-    private String password;
+    private final String password;
 
-    private Collection<? extends GrantedAuthority> authorities;
+    private final Collection<? extends GrantedAuthority> authorities;
 
     public CustomUserDetails(Long id, String email, String phone, String password,
                              Collection<? extends GrantedAuthority> authorities,
-                             String role, Long merchantId, Long outletId, UserStatus status) {
+                             String role, UserStatus status) {
         this.id = id;
         this.email = email;
         this.phone = phone;
         this.password = password;
         this.authorities = authorities;
         this.role = role;
-        this.merchantId = merchantId;
-        this.outletId = outletId;
         this.status = status;
     }
 
     public static CustomUserDetails build(User user) {
-        List<GrantedAuthority> authorities = new ArrayList<>();
-        
-        // Add role-based authority (ROLE_ADMIN, ROLE_MERCHANT_USER, ROLE_OUTLET_USER, ROLE_CUSTOMER_USER)
-        if (user.getRole() != null) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
-        } else {
-            authorities.add(new SimpleGrantedAuthority("ROLE_CUSTOMER_USER"));
-        }
+        String role = user.getRole() != null
+                ? user.getRole().name()
+                : com.ffms.resqeats.user.enums.UserRole.CUSTOMER_USER.name();
 
         return new CustomUserDetails(
                 user.getId(),
                 user.getEmail(),
                 user.getPhone(),
                 user.getPasswordHash(),
-                authorities,
-                user.getRole() != null ? user.getRole().name() : "CUSTOMER_USER",
-                user.getMerchantId(),
-                user.getOutletId(),
+                List.of(new SimpleGrantedAuthority("ROLE_" + role)),
+                role,
                 user.getStatus());
     }
 
@@ -84,21 +76,13 @@ public class CustomUserDetails implements UserDetails {
         return phone;
     }
 
-    @Override
-    public String getPassword() {
-        return password;
-    }
-
     public String getRole() {
         return role;
     }
 
-    public Long getMerchantId() {
-        return merchantId;
-    }
-
-    public Long getOutletId() {
-        return outletId;
+    @Override
+    public String getPassword() {
+        return password;
     }
 
     @Override

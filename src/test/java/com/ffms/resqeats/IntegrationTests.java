@@ -1,7 +1,5 @@
 package com.ffms.resqeats;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ffms.resqeats.marketplace.listing.repository.FoodListingRepository;
 import com.ffms.resqeats.marketplace.order.repository.MktOrderRepository;
 import com.ffms.resqeats.marketplace.restaurant.repository.RestaurantRepository;
@@ -14,19 +12,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.util.LinkedMultiValueMap;
@@ -56,7 +55,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class IntegrationTests {
 
     @LocalServerPort int port;
-    @Autowired TestRestTemplate rest;
     @Autowired ObjectMapper om;
     @Autowired FoodListingRepository listingRepo;
     @Autowired MktOrderRepository orderRepo;
@@ -65,6 +63,13 @@ class IntegrationTests {
     // 1x1 transparent PNG
     private static final byte[] PNG = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    /**
+     * Spring Boot 4 removed {@code TestRestTemplate}; {@link RestClient} is the
+     * Framework 7 replacement. Built lazily because {@link #port} is only known
+     * once the context has started.
+     */
+    private RestClient client;
 
     // shared across the ordered test methods
     static String customerToken;
@@ -102,15 +107,15 @@ class IntegrationTests {
         assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
 
         JsonNode body = json(login);
-        assertThat(body.get("accessToken").asText()).isNotBlank();
-        assertThat(body.at("/user/role").asText()).isEqualTo("customer");
-        customerToken = body.get("accessToken").asText();
+        assertThat(body.get("accessToken").asString()).isNotBlank();
+        assertThat(body.at("/user/role").asString()).isEqualTo("customer");
+        customerToken = body.get("accessToken").asString();
         customerId = body.at("/user/id").asLong();
 
         // authenticated session is usable
         ResponseEntity<String> me = get("/auth/me", customerToken);
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(json(me).at("/user/email").asText()).isEqualTo("it_customer@resqeats.test");
+        assertThat(json(me).at("/user/email").asString()).isEqualTo("it_customer@resqeats.test");
 
         pass("IT01", "React <-> Spring Boot", "User login", "user authenticated");
     }
@@ -126,7 +131,7 @@ class IntegrationTests {
                 "restaurant", Map.of("name", "IT Bakery", "category", "Bakery", "address", "1 Test St")), null);
         ownerToken = json(post("/auth/login", Map.of(
                 "email", "it_owner@resqeats.test", "password", "password123"), null))
-                .get("accessToken").asText();
+                .get("accessToken").asString();
 
         ResponseEntity<String> create = post("/owner/listings", Map.of(
                 "title", "IT Sourdough", "description", "Test loaf", "category", "Bakery",
@@ -155,7 +160,7 @@ class IntegrationTests {
         assertThat(place.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         JsonNode body = json(place);
-        assertThat(body.get("status").asText()).isEqualTo("pending");
+        assertThat(body.get("status").asString()).isEqualTo("pending");
         assertThat(body.get("total").asDouble()).isEqualTo(9.0);         // 4.50 * 2, computed server-side
         orderId = body.get("id").asLong();
 
@@ -208,18 +213,20 @@ class IntegrationTests {
     void it05_imageUpload() throws Exception {
         ResponseEntity<String> up = uploadFile(PNG, MediaType.IMAGE_PNG, "listing.png", ownerToken);
         assertThat(up.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String imageUrl = json(up).get("url").asText();
+        String imageUrl = json(up).get("url").asString();
         assertThat(imageUrl).contains("/api/v1/uploads/").endsWith(".png");
 
         // the returned URL is publicly fetchable (no auth) so customer listings render
-        ResponseEntity<byte[]> img = rest.getForEntity(imageUrl, byte[].class);
+        ResponseEntity<byte[]> img = client().get().uri(imageUrl).retrieve()
+                .onStatus(status -> true, (request, response) -> { })
+                .toEntity(byte[].class);
         assertThat(img.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(img.getBody()).hasSize(PNG.length);
 
         // non-image is rejected with 415 UNSUPPORTED_MEDIA_TYPE
         ResponseEntity<String> bad = uploadFile("hello".getBytes(), MediaType.TEXT_PLAIN, "x.txt", ownerToken);
         assertThat(bad.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
-        assertThat(json(bad).at("/error/code").asText()).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
+        assertThat(json(bad).at("/error/code").asString()).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
 
         pass("IT05", "Owner <-> Uploads", "Image upload", "public URL returned & fetchable");
     }
@@ -272,10 +279,10 @@ class IntegrationTests {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new HttpEntity<>(resource, partHeaders));
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        if (token != null) headers.setBearerAuth(token);
-        return rest.exchange(url("/uploads"), HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+        RestClient.RequestBodySpec spec = client().post().uri(url("/uploads"))
+                .contentType(MediaType.MULTIPART_FORM_DATA);
+        if (token != null) spec = spec.headers(h -> h.setBearerAuth(token));
+        return exchange(spec.body(body));
     }
 
     private String awaitFrame(BlockingQueue<String> frames, String contains, long timeoutMs) throws InterruptedException {
@@ -289,18 +296,34 @@ class IntegrationTests {
     }
 
     private ResponseEntity<String> post(String path, Object body, String token) {
-        return rest.exchange(url(path), HttpMethod.POST, new HttpEntity<>(body, headers(token)), String.class);
+        RestClient.RequestBodySpec spec = client().post().uri(url(path))
+                .contentType(MediaType.APPLICATION_JSON);
+        if (token != null) spec = spec.headers(h -> h.setBearerAuth(token));
+        // Some endpoints (e.g. order accept) take no body at all.
+        return exchange(body == null ? spec : spec.body(body));
     }
 
     private ResponseEntity<String> get(String path, String token) {
-        return rest.exchange(url(path), HttpMethod.GET, new HttpEntity<>(headers(token)), String.class);
+        RestClient.RequestHeadersSpec<?> spec = client().get().uri(url(path));
+        if (token != null) spec = spec.headers(h -> h.setBearerAuth(token));
+        return exchange(spec);
     }
 
-    private HttpHeaders headers(String token) {
-        HttpHeaders h = new HttpHeaders();
-        h.setContentType(MediaType.APPLICATION_JSON);
-        if (token != null) h.setBearerAuth(token);
-        return h;
+    private RestClient client() {
+        if (client == null) {
+            client = RestClient.builder().build();
+        }
+        return client;
+    }
+
+    /**
+     * {@code retrieve()} throws on 4xx/5xx by default; these tests assert on the
+     * status instead, so the always-matching no-op handler turns that off.
+     */
+    private ResponseEntity<String> exchange(RestClient.RequestHeadersSpec<?> spec) {
+        return spec.retrieve()
+                .onStatus(status -> true, (request, response) -> { })
+                .toEntity(String.class);
     }
 
     private JsonNode json(ResponseEntity<String> r) throws Exception {

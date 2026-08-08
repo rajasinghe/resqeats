@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -39,8 +40,8 @@ public class ListingService {
                                            String sort, int page, int pageSize) {
         ListingCategory cat = parseCategory(category);
         Pageable pageable = PageRequest.of(page - 1, pageSize, resolveSort(sort));
-        Page<FoodListing> results = listingRepository.findAll(
-                ListingSpecifications.browse(cat, search, maxPrice), pageable);
+        Page<FoodListing> results = listingRepository.browse(
+                cat, likePattern(search), maxPrice, Instant.now(), pageable);
         return toEnvelope(results);
     }
 
@@ -91,6 +92,22 @@ public class ListingService {
         }
     }
 
+    /** Wrap a search term for SQL LIKE, or null when no search was given. */
+    private String likePattern(String search) {
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        return "%" + search.trim().toLowerCase() + "%";
+    }
+
+    /**
+     * Sort keys are entity field names — browse is JPQL, so Spring Data resolves
+     * them against the model and an unknown one fails loudly rather than being
+     * pasted into SQL.
+     *
+     * <p>The allow-list still matters: an unrecognised {@code sort} value falls
+     * through to the default instead of reaching the query at all.</p>
+     */
     private Sort resolveSort(String sort) {
         if (sort == null) {
             return Sort.by(Sort.Direction.DESC, "createdAt");

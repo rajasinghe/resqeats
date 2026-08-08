@@ -16,9 +16,19 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface MktNotificationRepository extends JpaRepository<Notification, Long> {
 
-    Page<Notification> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
-
-    Page<Notification> findByUserIdAndReadFalseOrderByCreatedAtDesc(Long userId, Pageable pageable);
+    /**
+     * A user's notifications, newest first. Pass {@code unreadOnly = true} to
+     * drop the ones already read.
+     */
+    @Query("""
+            SELECT n FROM MktNotification n
+            WHERE n.userId = :userId
+              AND (:unreadOnly = FALSE OR n.read = FALSE)
+            ORDER BY n.createdAt DESC
+            """)
+    Page<Notification> findForUser(@Param("userId") Long userId,
+                                   @Param("unreadOnly") boolean unreadOnly,
+                                   Pageable pageable);
 
     long countByUserIdAndReadFalse(Long userId);
 

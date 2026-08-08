@@ -105,9 +105,7 @@ public class OwnerListingService {
     public void delete(Long ownerId, Long listingId) {
         FoodListing listing = requireOwnedListing(ownerId, listingId);
         // Soft-delete (archive) if referenced by any order; hard-delete otherwise (§6.5).
-        boolean referenced = orderRepository.findByRestaurantId(listing.getRestaurantId()).stream()
-                .flatMap(o -> o.getItems().stream())
-                .anyMatch(i -> listingId.equals(i.getListingId()));
+        boolean referenced = orderRepository.countOrderLinesForListing(listingId) > 0;
         if (referenced) {
             listing.setStatus(ListingStatus.archived);
             listingRepository.save(listing);

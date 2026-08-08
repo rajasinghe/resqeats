@@ -47,9 +47,7 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public NotificationListResponse list(Long userId, boolean unreadOnly, int page, int pageSize) {
         Pageable pageable = PageRequest.of(page - 1, pageSize);
-        Page<Notification> results = unreadOnly
-                ? notificationRepository.findByUserIdAndReadFalseOrderByCreatedAtDesc(userId, pageable)
-                : notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
+        Page<Notification> results = notificationRepository.findForUser(userId, unreadOnly, pageable);
         long unreadCount = notificationRepository.countByUserIdAndReadFalse(userId);
         PageEnvelope<NotificationDto> envelope = PageEnvelope.from(results, notificationMapper::toDto);
         return new NotificationListResponse(envelope.getData(), unreadCount, envelope.getPagination());

@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -50,6 +51,20 @@ public class GlobalExceptionHandler {
         appLogger.warn("Endpoint not found: {} {}", request.getMethod(), request.getRequestURI());
         return buildErrorResponse(HttpStatus.NOT_FOUND, "Not Found", 
                 ErrorCodes.SYSTEM_INTERNAL_ERROR, 
+                "The requested endpoint does not exist: " + request.getRequestURI(), request);
+    }
+
+    /**
+     * Spring MVC 6.1+ raises this instead of {@link NoHandlerFoundException} when a
+     * URL reaches the resource handler and matches no static resource. Without it the
+     * catch-all below would report an unknown path as 500 rather than 404.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFoundException(
+            NoResourceFoundException ex, HttpServletRequest request) {
+        appLogger.warn("No resource found: {} {}", request.getMethod(), request.getRequestURI());
+        return buildErrorResponse(HttpStatus.NOT_FOUND, "Not Found",
+                ErrorCodes.SYSTEM_INTERNAL_ERROR,
                 "The requested endpoint does not exist: " + request.getRequestURI(), request);
     }
 

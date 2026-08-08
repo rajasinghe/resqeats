@@ -10,6 +10,12 @@
 spring:
   config:
     import: optional:file:.env[.properties]
+  # ==================== Console Output ====================
+  # ALWAYS so colours survive `mvnw spring-boot:run`, which Spring's DETECT
+  # mode reads as a non-terminal and would strip.
+  output:
+    ansi:
+      enabled: always
   # ==================== Database Configuration ====================
   datasource:
     url: jdbc:mysql://localhost:3306/resqeats?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
@@ -34,9 +40,13 @@ spring:
 
   # ==================== JSON Serialization ====================
   # Emit ISO-8601 UTC timestamps (BACKEND_SPEC.md §3.2); the frontend calls new Date(...).
+  # Jackson 3 moved WRITE_DATES_AS_TIMESTAMPS out of SerializationFeature into
+  # DateTimeFeature, so this now binds under 'datatype.datetime'. It is Jackson 3's
+  # default as well — kept explicit because the API contract depends on it.
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
     time-zone: UTC
 
   # ==================== Session/Cookie Configuration ====================
@@ -90,4 +100,6 @@ app:
   logging:
     request:
       enabled: true
-      log-headers: true
+      # Headers are noisy; flip on when debugging CORS or content negotiation.
+      log-headers: false
+      log-payload: true

@@ -64,7 +64,7 @@ public class MarketplaceExceptionHandler {
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorEnvelope> handleTooLarge(
             org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .body(ErrorEnvelope.of("FILE_TOO_LARGE", "The file exceeds the 5 MB limit.", null));
     }
 

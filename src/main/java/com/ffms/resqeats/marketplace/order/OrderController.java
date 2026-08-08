@@ -6,13 +6,13 @@ import com.ffms.resqeats.marketplace.web.PageParams;
 import com.ffms.resqeats.marketplace.web.dto.PageEnvelope;
 import com.ffms.resqeats.security.CurrentUser;
 import com.ffms.resqeats.security.CustomUserDetails;
+import com.ffms.resqeats.security.CustomerOnly;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,13 +28,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/orders")
 @RequiredArgsConstructor
 @Tag(name = "Orders (customer)", description = "Customer order placement/tracking")
+@CustomerOnly
 public class OrderController {
 
     private final OrderService orderService;
 
     @PostMapping
     @Operation(summary = "Place an order")
-    @PreAuthorize("principal.role == 'CUSTOMER_USER'")
     public ResponseEntity<OrderDto> place(
             @CurrentUser CustomUserDetails currentUser,
             @Valid @RequestBody CreateOrderRequest request) {
@@ -44,7 +44,6 @@ public class OrderController {
 
     @GetMapping
     @Operation(summary = "List the customer's orders (newest first)")
-    @PreAuthorize("principal.role == 'CUSTOMER_USER'")
     public ResponseEntity<PageEnvelope<OrderDto>> list(
             @CurrentUser CustomUserDetails currentUser,
             @RequestParam(required = false) String status,
@@ -56,7 +55,6 @@ public class OrderController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get one of the customer's orders")
-    @PreAuthorize("principal.role == 'CUSTOMER_USER'")
     public ResponseEntity<OrderDto> get(
             @CurrentUser CustomUserDetails currentUser,
             @PathVariable Long id) {
@@ -65,7 +63,6 @@ public class OrderController {
 
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Cancel a pending order")
-    @PreAuthorize("principal.role == 'CUSTOMER_USER'")
     public ResponseEntity<OrderDto> cancel(
             @CurrentUser CustomUserDetails currentUser,
             @PathVariable Long id) {

@@ -1,7 +1,5 @@
 package com.ffms.resqeats.marketplace.report;
 
-import com.ffms.resqeats.marketplace.order.entity.Order;
-import com.ffms.resqeats.marketplace.order.entity.OrderItem;
 import com.ffms.resqeats.marketplace.order.enums.OrderStatus;
 import com.ffms.resqeats.marketplace.order.repository.MktOrderRepository;
 import com.ffms.resqeats.marketplace.report.dto.SalesReportDto;
@@ -15,20 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.Set;
 
 /**
- * Owner sales & impact report per BACKEND_SPEC.md §6.8.
+ * Owner sales &amp; impact report per BACKEND_SPEC.md §6.8.
  *
  * <p>Revenue recognition uses the current-UI default (D2): orders in
  * {@code accepted/preparing/ready/completed} count toward revenue and impact.</p>
+ *
+ * <p>All aggregation happens in SQL — see the report queries on
+ * {@link MktOrderRepository}. This service validates input, calls them, and maps
+ * rows to the response shape.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -37,89 +34,58 @@ public class ReportService {
     private final MktOrderRepository orderRepository;
     private final RestaurantService restaurantService;
 
+    /** Enum names as stored in the status column (EnumType.STRING). */
+    private static final Set<String> REVENUE_STATUS_NAMES = OrderStatus.REVENUE_STATUSES.stream()
+            .map(Enum::name)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     @Transactional(readOnly = true)
     public SalesReportDto salesReport(Long ownerId, String from, String to) {
         Restaurant restaurant = restaurantService.requireOwnedRestaurant(ownerId);
+        Long restaurantId = restaurant.getId();
         LocalDate fromDate = parseDate(from, "from");
         LocalDate toDate = parseDate(to, "to");
 
-        List<Order> included = orderRepository.findByRestaurantId(restaurant.getId()).stream()
-                .filter(o -> OrderStatus.REVENUE_STATUSES.contains(o.getStatus()))
-                .filter(o -> withinRange(o, fromDate, toDate))
-                .toList();
+        var totals = orderRepository.salesTotals(restaurantId, REVENUE_STATUS_NAMES, fromDate, toDate);
+        var impact = orderRepository.impactTotals(restaurantId, REVENUE_STATUS_NAMES, fromDate, toDate);
 
-        BigDecimal totalRevenue = BigDecimal.ZERO;
-        long mealsRescued = 0;
-        BigDecimal co2 = BigDecimal.ZERO;
-        long completedOrders = 0;
+        List<SalesReportDto.DailyRevenue> dailyRevenue =
+                orderRepository.dailyRevenue(restaurantId, REVENUE_STATUS_NAMES, fromDate, toDate).stream()
+                        .map(row -> SalesReportDto.DailyRevenue.builder()
+                                .date(row.getDay().toString())
+                                .revenue(money(row.getRevenue()))
+                                .orders(row.getOrders())
+                                .build())
+                        .toList();
 
-        // date (UTC) → [revenue, orderCount]
-        Map<LocalDate, DayAgg> daily = new TreeMap<>();
-        // item title → [quantitySold, revenue]
-        Map<String, ItemAgg> items = new LinkedHashMap<>();
+        List<SalesReportDto.TopItem> topItems =
+                orderRepository.topItems(restaurantId, REVENUE_STATUS_NAMES, fromDate, toDate).stream()
+                        .map(row -> SalesReportDto.TopItem.builder()
+                                .title(row.getTitle())
+                                .quantitySold(row.getQuantitySold())
+                                .revenue(money(row.getRevenue()))
+                                .build())
+                        .toList();
 
-        for (Order order : included) {
-            if (order.getStatus() == OrderStatus.completed) {
-                completedOrders++;
-            }
-            totalRevenue = totalRevenue.add(nz(order.getTotal()));
+        long totalOrders = totals.getTotalOrders();
+        BigDecimal totalRevenue = nz(totals.getTotalRevenue());
 
-            LocalDate day = order.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
-            DayAgg dayAgg = daily.computeIfAbsent(day, d -> new DayAgg());
-            dayAgg.revenue = dayAgg.revenue.add(nz(order.getTotal()));
-            dayAgg.orders++;
-
-            for (OrderItem item : order.getItems()) {
-                int qty = item.getQuantity() != null ? item.getQuantity() : 0;
-                mealsRescued += qty;
-                if (item.getCo2SavedKg() != null) {
-                    co2 = co2.add(item.getCo2SavedKg().multiply(BigDecimal.valueOf(qty)));
-                }
-                ItemAgg itemAgg = items.computeIfAbsent(item.getTitle(), t -> new ItemAgg());
-                itemAgg.quantitySold += qty;
-                itemAgg.revenue = itemAgg.revenue.add(nz(item.getUnitPrice()).multiply(BigDecimal.valueOf(qty)));
-            }
-        }
-
-        List<SalesReportDto.DailyRevenue> dailyRevenue = new ArrayList<>();
-        daily.forEach((date, agg) -> dailyRevenue.add(SalesReportDto.DailyRevenue.builder()
-                .date(date.toString())
-                .revenue(money(agg.revenue))
-                .orders(agg.orders)
-                .build()));
-
-        List<SalesReportDto.TopItem> topItems = items.entrySet().stream()
-                .sorted(Comparator.comparingLong((Map.Entry<String, ItemAgg> e) -> e.getValue().quantitySold).reversed())
-                .limit(5)
-                .map(e -> SalesReportDto.TopItem.builder()
-                        .title(e.getKey())
-                        .quantitySold(e.getValue().quantitySold)
-                        .revenue(money(e.getValue().revenue))
-                        .build())
-                .toList();
-
-        BigDecimal averageOrderValue = included.isEmpty()
+        // Guard the divide: a restaurant with no qualifying orders reports 0.00,
+        // not an ArithmeticException.
+        BigDecimal averageOrderValue = totalOrders == 0
                 ? BigDecimal.ZERO.setScale(2)
-                : totalRevenue.divide(BigDecimal.valueOf(included.size()), 2, RoundingMode.HALF_UP);
+                : totalRevenue.divide(BigDecimal.valueOf(totalOrders), 2, RoundingMode.HALF_UP);
 
         return SalesReportDto.builder()
                 .totalRevenue(money(totalRevenue))
-                .totalOrders(included.size())
-                .completedOrders(completedOrders)
-                .mealsRescued(mealsRescued)
-                .co2SavedKg(co2.setScale(1, RoundingMode.HALF_UP))
+                .totalOrders(totalOrders)
+                .completedOrders(totals.getCompletedOrders())
+                .mealsRescued(impact.getMealsRescued())
+                .co2SavedKg(nz(impact.getCo2SavedKg()).setScale(1, RoundingMode.HALF_UP))
                 .averageOrderValue(averageOrderValue)
                 .dailyRevenue(dailyRevenue)
                 .topItems(topItems)
                 .build();
-    }
-
-    private boolean withinRange(Order order, LocalDate from, LocalDate to) {
-        LocalDate day = order.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
-        if (from != null && day.isBefore(from)) {
-            return false;
-        }
-        return to == null || !day.isAfter(to);
     }
 
     private LocalDate parseDate(String value, String field) {
@@ -138,16 +104,6 @@ public class ReportService {
     }
 
     private BigDecimal money(BigDecimal v) {
-        return v.setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private static final class DayAgg {
-        private BigDecimal revenue = BigDecimal.ZERO;
-        private long orders = 0;
-    }
-
-    private static final class ItemAgg {
-        private long quantitySold = 0;
-        private BigDecimal revenue = BigDecimal.ZERO;
+        return nz(v).setScale(2, RoundingMode.HALF_UP);
     }
 }

@@ -15,12 +15,16 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 
     Optional<Restaurant> findByOwnerId(Long ownerId);
 
+    /**
+     * Restaurant browse (BACKEND_SPEC.md §6.3). Both filters are optional;
+     * {@code :search} arrives already lowercased and {@code %}-wrapped.
+     */
     @Query("""
             SELECT r FROM Restaurant r
             WHERE (:category IS NULL OR LOWER(r.category) = LOWER(:category))
               AND (:search IS NULL
-                   OR LOWER(r.name) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(r.category) LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR LOWER(r.name) LIKE :search
+                   OR LOWER(r.category) LIKE :search)
             """)
     Page<Restaurant> browse(@Param("category") String category,
                             @Param("search") String search,

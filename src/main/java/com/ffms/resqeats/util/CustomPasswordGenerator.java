@@ -2,6 +2,8 @@ package com.ffms.resqeats.util;
 
 import org.passay.*;
 
+import java.util.List;
+
 public class CustomPasswordGenerator {
     public static String generatePassayPassword() {
         PasswordGenerator generator = new PasswordGenerator();
@@ -24,6 +26,7 @@ public class CustomPasswordGenerator {
         };
         CharacterRule splCharRule = new CharacterRule(specialChars);
         splCharRule.setNumberOfCharacters(2);
-        return generator.generatePassword(10, splCharRule, lowerCaseRule, upperCaseRule, digitRule);
+        return generator.generatePassword(10,
+                List.of(splCharRule, lowerCaseRule, upperCaseRule, digitRule));
     }
 }

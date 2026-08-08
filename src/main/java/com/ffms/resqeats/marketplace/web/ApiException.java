@@ -82,11 +82,11 @@ public class ApiException extends RuntimeException {
     }
 
     public static ApiException invalidPrice(String message) {
-        return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_PRICE", message);
+        return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_PRICE", message);
     }
 
     public static ApiException fileTooLarge() {
-        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
+        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE",
                 "The file exceeds the 5 MB limit.");
     }
 

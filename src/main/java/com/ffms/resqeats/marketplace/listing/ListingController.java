@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,7 +21,6 @@ import java.math.BigDecimal;
 @RestController
 @RequestMapping("/listings")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
 @Tag(name = "Listings (browse)", description = "Customer listing browse/detail")
 public class ListingController {
 
@@ -39,7 +37,8 @@ public class ListingController {
             @RequestParam(required = false) Integer pageSize) {
         return ResponseEntity.ok(listingService.browse(
                 category, search, maxPrice, sort,
-                PageParams.page(page), PageParams.pageSize(pageSize)));
+                PageParams.page(page), PageParams.pageSize(pageSize))
+        );
     }
 
     @GetMapping("/{id}")

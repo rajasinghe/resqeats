@@ -1,0 +1,952 @@
+{
+  "info": {
+    "name": "ResqEats API",
+    "description": "ResqEats marketplace API (BACKEND_SPEC.md).\n\n## Token handling\n\nTwo independent sessions are kept, because the API has two disjoint roles:\n\n- `customerAccessToken` / `customerRefreshToken`\n- `ownerAccessToken` / `ownerRefreshToken`\n\nThe **Customer** and **Owner** folders each pin their own bearer token, so you never have to log in again when switching between them. Run `Auth > Login (customer)` and `Auth > Login (owner)` once and every other request works.\n\nAccess tokens last 15 minutes. A collection-level pre-request script checks both sessions before each call and silently rotates any that is within 60s of expiry, using the stored refresh token. Refresh tokens rotate on use, so the script stores the new one it gets back.\n\n## First run\n\n1. Select the **ResqEats — Local** environment.\n2. `Auth > Register (customer)` then `Auth > Register (owner)` — these also log you in.\n3. Everything else is ready. `listingId` / `orderId` are captured automatically as you create them.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{customerAccessToken}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Keeps both sessions alive. Runs before every request in the collection.",
+          "// Access tokens are short (15 min), so without this you would be",
+          "// re-running Login constantly.",
+          "",
+          "const SKEW_SECONDS = 60; // refresh slightly early rather than racing expiry",
+          "",
+          "const sessions = [",
+          "  { name: 'customer', access: 'customerAccessToken', refresh: 'customerRefreshToken' },",
+          "  { name: 'owner',    access: 'ownerAccessToken',    refresh: 'ownerRefreshToken' }",
+          "];",
+          "",
+          "function expiryOf(jwt) {",
+          "  // Decode the payload only; we never verify the signature client side.",
+          "  try {",
+          "    const payload = jwt.split('.')[1];",
+          "    if (!payload) return null;",
+          "    const normalised = payload.replace(/-/g, '+').replace(/_/g, '/');",
+          "    const decoded = JSON.parse(",
+          "      require('buffer').Buffer.from(normalised, 'base64').toString('utf8'));",
+          "    return typeof decoded.exp === 'number' ? decoded.exp : null;",
+          "  } catch (e) {",
+          "    return null;",
+          "  }",
+          "}",
+          "",
+          "function needsRefresh(jwt) {",
+          "  const exp = expiryOf(jwt);",
+          "  if (exp === null) return false; // unparseable: leave it, the call will 401 loudly",
+          "  return exp - SKEW_SECONDS <= Math.floor(Date.now() / 1000);",
+          "}",
+          "",
+          "sessions.forEach(function (session) {",
+          "  const access = pm.collectionVariables.get(session.access);",
+          "  const refresh = pm.collectionVariables.get(session.refresh);",
+          "",
+          "  if (!access || !refresh || !needsRefresh(access)) return;",
+          "",
+          "  pm.sendRequest({",
+          "    url: pm.environment.get('baseUrl') + '/auth/refresh',",
+          "    method: 'POST',",
+          "    header: { 'Content-Type': 'application/json' },",
+          "    body: { mode: 'raw', raw: JSON.stringify({ refreshToken: refresh }) }",
+          "  }, function (err, res) {",
+          "    if (err || res.code !== 200) {",
+          "      // Refresh token expired or was revoked (logout rotates it away).",
+          "      // Clear the session so the failure is an obvious 401, not a stale token.",
+          "      pm.collectionVariables.set(session.access, '');",
+          "      pm.collectionVariables.set(session.refresh, '');",
+          "      console.log('[' + session.name + '] refresh failed — log in again');",
+          "      return;",
+          "    }",
+          "    const body = res.json();",
+          "    pm.collectionVariables.set(session.access, body.accessToken);",
+          "    // The server rotates the refresh token, so the old one is now dead.",
+          "    pm.collectionVariables.set(session.refresh, body.refreshToken);",
+          "    console.log('[' + session.name + '] token refreshed');",
+          "  });",
+          "});"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Applies to every request: surface the spec error envelope in the",
+          "// test pane instead of making you open the body.",
+          "if (pm.response.code >= 400) {",
+          "  let detail = pm.response.text();",
+          "  try {",
+          "    const error = pm.response.json().error;",
+          "    if (error) detail = error.code + ' — ' + error.message;",
+          "  } catch (e) { /* not JSON */ }",
+          "  console.log('HTTP ' + pm.response.code + ': ' + detail);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "customerAccessToken", "value": "", "type": "string" },
+    { "key": "customerRefreshToken", "value": "", "type": "string" },
+    { "key": "ownerAccessToken", "value": "", "type": "string" },
+    { "key": "ownerRefreshToken", "value": "", "type": "string" },
+    { "key": "customerUserId", "value": "", "type": "string" },
+    { "key": "ownerUserId", "value": "", "type": "string" },
+    { "key": "restaurantId", "value": "", "type": "string" },
+    { "key": "listingId", "value": "", "type": "string" },
+    { "key": "orderId", "value": "", "type": "string" },
+    { "key": "notificationId", "value": "", "type": "string" },
+    { "key": "uploadedImageUrl", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "description": "Public endpoints. Register and Login store the tokens the rest of the collection uses.",
+      "item": [
+        {
+          "name": "Register (customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('customerAccessToken', body.accessToken);",
+                  "  pm.collectionVariables.set('customerRefreshToken', body.refreshToken);",
+                  "  pm.collectionVariables.set('customerUserId', body.user.id);",
+                  "  pm.test('role is customer', function () {",
+                  "    pm.expect(body.user.role).to.eql('customer');",
+                  "  });",
+                  "}",
+                  "",
+                  "if (pm.response.code === 409) {",
+                  "  console.log('Already registered — run Login (customer) instead.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Customer\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"role\": \"customer\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+            "description": "`role` must be `customer` or `owner`. Password minimum 6 characters."
+          }
+        },
+        {
+          "name": "Register (owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('ownerAccessToken', body.accessToken);",
+                  "  pm.collectionVariables.set('ownerRefreshToken', body.refreshToken);",
+                  "  pm.collectionVariables.set('ownerUserId', body.user.id);",
+                  "  if (body.user.restaurantId) {",
+                  "    pm.collectionVariables.set('restaurantId', body.user.restaurantId);",
+                  "  }",
+                  "}",
+                  "",
+                  "if (pm.response.code === 409) {",
+                  "  console.log('Already registered — run Login (owner) instead.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Owner\",\n  \"email\": \"{{ownerEmail}}\",\n  \"password\": \"{{ownerPassword}}\",\n  \"role\": \"owner\",\n  \"restaurant\": {\n    \"name\": \"Test Kitchen\",\n    \"category\": \"Meals\",\n    \"address\": \"12 Galle Road, Colombo 03\"\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+            "description": "Owner signup creates the Restaurant in the same transaction.\n\n`restaurant.name` and `restaurant.address` are required; `restaurant.category` is optional and defaults to `Meals` server side."
+          }
+        },
+        {
+          "name": "Login (customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('customerAccessToken', body.accessToken);",
+                  "  pm.collectionVariables.set('customerRefreshToken', body.refreshToken);",
+                  "  pm.collectionVariables.set('customerUserId', body.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login (owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('ownerAccessToken', body.accessToken);",
+                  "  pm.collectionVariables.set('ownerRefreshToken', body.refreshToken);",
+                  "  pm.collectionVariables.set('ownerUserId', body.user.id);",
+                  "  if (body.user.restaurantId) {",
+                  "    pm.collectionVariables.set('restaurantId', body.user.restaurantId);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{ownerEmail}}\",\n  \"password\": \"{{ownerPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Refresh (customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('customerAccessToken', body.accessToken);",
+                  "  // Refresh tokens rotate: the one just sent is now revoked.",
+                  "  pm.collectionVariables.set('customerRefreshToken', body.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{customerRefreshToken}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "description": "Manual refresh. The collection pre-request script already does this automatically — this request is here for when you want to watch it happen.\n\nRotation: the presented refresh token is revoked and a new pair issued. Sending the same one twice gives 401."
+          }
+        },
+        {
+          "name": "Me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', function () { pm.response.to.have.status(200); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] },
+            "description": "Session restoration. Uses the customer token by default; duplicate and swap the bearer to `{{ownerAccessToken}}` to check the owner session."
+          }
+        },
+        {
+          "name": "Logout (customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', function () { pm.response.to.have.status(204); });",
+                  "",
+                  "// The refresh token is revoked server side; drop it locally too so the",
+                  "// pre-request script does not try to use a dead token.",
+                  "pm.collectionVariables.set('customerAccessToken', '');",
+                  "pm.collectionVariables.set('customerRefreshToken', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{customerRefreshToken}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "description": "Idempotent — an unknown or already-revoked token is still 204.\n\nNote the access token stays valid until it expires; only the refresh token is revoked."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer",
+      "description": "Browsing plus the customer-only order endpoints. Pinned to `{{customerAccessToken}}`.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{customerAccessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Browse listings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "// Capture the first listing so the order requests have something to use.",
+                  "if (pm.response.code === 200) {",
+                  "  const items = pm.response.json().data;",
+                  "  if (items && items.length) {",
+                  "    pm.collectionVariables.set('listingId', items[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/listings?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["listings"],
+              "query": [
+                { "key": "category", "value": "Meals", "disabled": true },
+                { "key": "search", "value": "curry", "disabled": true },
+                { "key": "maxPrice", "value": "1500", "disabled": true },
+                { "key": "sort", "value": "price_asc", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Active listings with the restaurant summary embedded. Optional filters are disabled by default — tick them on in the Params tab."
+          }
+        },
+        {
+          "name": "Get listing by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/listings/{{listingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["listings", "{{listingId}}"]
+            }
+          }
+        },
+        {
+          "name": "Browse restaurants",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants"],
+              "query": [
+                { "key": "category", "value": "Meals", "disabled": true },
+                { "key": "search", "value": "kitchen", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get restaurant by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/{{restaurantId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", "{{restaurantId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get restaurant listings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/{{restaurantId}}/listings?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", "{{restaurantId}}", "listings"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Place order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('orderId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"listingId\": {{listingId}},\n      \"quantity\": 1\n    }\n  ],\n  \"pickupTime\": \"18:30\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "Send listing references and quantities only — the server computes prices and totals so they cannot be tampered with client side.\n\nRun `Browse listings` first to populate `listingId`."
+          }
+        },
+        {
+          "name": "List my orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders"],
+              "query": [
+                { "key": "status", "value": "pending", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get order by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders", "{{orderId}}"]
+            }
+          }
+        },
+        {
+          "name": "Cancel order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders", "{{orderId}}", "cancel"]
+            },
+            "description": "Only a pending order can be cancelled."
+          }
+        },
+        {
+          "name": "List notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const items = pm.response.json().data;",
+                  "  if (items && items.length) {",
+                  "    pm.collectionVariables.set('notificationId', items[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications"],
+              "query": [
+                { "key": "unread", "value": "true", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Response carries `unreadCount` alongside the page of notifications."
+          }
+        },
+        {
+          "name": "Mark notification read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "{{notificationId}}", "read"]
+            }
+          }
+        },
+        {
+          "name": "Mark all notifications read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "read-all"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner",
+      "description": "Owner-only endpoints. Pinned to `{{ownerAccessToken}}` — calling these with a customer token returns 403.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{ownerAccessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "List my listings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const items = pm.response.json().data;",
+                  "  if (items && items.length) {",
+                  "    pm.collectionVariables.set('listingId', items[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/listings?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "listings"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Includes sold_out and archived listings, unlike the public browse."
+          }
+        },
+        {
+          "name": "Create listing",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// expiresAt must be in the future or the service rejects it.",
+                  "const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);",
+                  "pm.variables.set('expiresAtIso', tomorrow.toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('listingId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Surprise Dinner Box\",\n  \"description\": \"Chef's selection of the day's surplus.\",\n  \"category\": \"Meals\",\n  \"imageUrl\": \"{{uploadedImageUrl}}\",\n  \"originalPrice\": 1800.00,\n  \"discountedPrice\": 750.00,\n  \"quantityAvailable\": 5,\n  \"expiresAt\": \"{{expiresAtIso}}\",\n  \"co2SavedKg\": 1.6\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/owner/listings", "host": ["{{baseUrl}}"], "path": ["owner", "listings"] },
+            "description": "`expiresAt` is generated as 24h from now by the pre-request script.\n\n`discountedPrice` must be below `originalPrice` — otherwise the service returns `INVALID_PRICE`."
+          }
+        },
+        {
+          "name": "Update listing",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantityAvailable\": 3,\n  \"discountedPrice\": 650.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/owner/listings/{{listingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "listings", "{{listingId}}"]
+            },
+            "description": "Partial update — send only the fields you want changed. Use `{ \"status\": \"archived\" }` or `{ \"status\": \"active\" }` to toggle archiving."
+          }
+        },
+        {
+          "name": "Delete listing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('204 No Content', function () { pm.response.to.have.status(204); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/listings/{{listingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "listings", "{{listingId}}"]
+            },
+            "description": "Soft-deletes instead of removing when the listing is referenced by existing orders."
+          }
+        },
+        {
+          "name": "List incoming orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const items = pm.response.json().data;",
+                  "  if (items && items.length) {",
+                  "    pm.collectionVariables.set('orderId', items[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/orders?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "orders"],
+              "query": [
+                { "key": "status", "value": "pending", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get order by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/orders/{{orderId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "orders", "{{orderId}}"]
+            }
+          }
+        },
+        {
+          "name": "Accept order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/orders/{{orderId}}/accept",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "orders", "{{orderId}}", "accept"]
+            },
+            "description": "Pending orders only. Pushes a realtime event to the customer."
+          }
+        },
+        {
+          "name": "Reject order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/orders/{{orderId}}/reject",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "orders", "{{orderId}}", "reject"]
+            }
+          }
+        },
+        {
+          "name": "Advance order status",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"preparing\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/owner/orders/{{orderId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "orders", "{{orderId}}", "status"]
+            },
+            "description": "Lifecycle: accepted → preparing → ready → completed. Skipping a step is rejected."
+          }
+        },
+        {
+          "name": "Sales report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/reports/sales",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "reports", "sales"],
+              "query": [
+                { "key": "from", "value": "2026-01-01", "disabled": true },
+                { "key": "to", "value": "2026-12-31", "disabled": true }
+              ]
+            },
+            "description": "Aggregated sales and impact figures, including `averageOrderValue`. `from`/`to` are optional."
+          }
+        },
+        {
+          "name": "Upload image",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  // Feed straight into Create listing's imageUrl.",
+                  "  pm.collectionVariables.set('uploadedImageUrl', pm.response.json().url);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": [] }]
+            },
+            "url": { "raw": "{{baseUrl}}/uploads", "host": ["{{baseUrl}}"], "path": ["uploads"] },
+            "description": "Pick a file in the Body tab before sending — Postman cannot store the file path in an exported collection.\n\nUpload requires a token; fetching the returned URL is public. Max 10MB."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth failure checks",
+      "description": "Negative cases worth keeping around — they assert the role split actually holds.",
+      "item": [
+        {
+          "name": "No token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', function () { pm.response.to.have.status(401); });",
+                  "pm.test('spec error envelope', function () {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] }
+          }
+        },
+        {
+          "name": "Customer token on owner endpoint → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{customerAccessToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/listings",
+              "host": ["{{baseUrl}}"],
+              "path": ["owner", "listings"]
+            },
+            "description": "`@OwnerOnly` on OwnerListingController rejects a customer token."
+          }
+        },
+        {
+          "name": "Owner token on customer endpoint → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{ownerAccessToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "The two roles are disjoint — an owner is not a customer with extra powers."
+          }
+        },
+        {
+          "name": "Garbage token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "not.a.jwt", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        }
+      ]
+    }
+  ]
+}

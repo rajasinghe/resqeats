@@ -67,14 +67,14 @@ public class CustomUserDetailsService implements UserDetailsService {
                 });
 
         log.debug("User found: {} with role: {}", user.getId(), user.getRole());
-
-        if (StringUtils.hasText(user.getOauth2Provider()) &&
-                (user.getPasswordHash() == null || user.getPasswordHash().isEmpty())) {
-            log.warn("OAuth2 user {} attempted password login - provider: {}",
-                    user.getId(), user.getOauth2Provider());
-            throw new UsernameNotFoundException("User registered with " + user.getOauth2Provider() +
-                    ". Please use " + user.getOauth2Provider() + " login.");
-        }
+//
+//        if (StringUtils.hasText(user.getOauth2Provider()) &&
+//                (user.getPasswordHash() == null || user.getPasswordHash().isEmpty())) {
+//            log.warn("OAuth2 user {} attempted password login - provider: {}",
+//                    user.getId(), user.getOauth2Provider());
+//            throw new UsernameNotFoundException("User registered with " + user.getOauth2Provider() +
+//                    ". Please use " + user.getOauth2Provider() + " login.");
+//        }
 
         log.info("Successfully loaded user: {} via username lookup", user.getId());
         return CustomUserDetails.build(user);
