@@ -39,8 +39,11 @@ public interface FoodListingRepository extends JpaRepository<FoodListing, Long> 
     @Query("""
             SELECT l FROM FoodListing l
             LEFT JOIN l.restaurant r
+            LEFT JOIN r.city c
             WHERE l.status = com.ffms.resqeats.marketplace.listing.enums.ListingStatus.active
               AND l.expiresAt > :now
+              AND (:cityId IS NULL OR c.id = :cityId)
+              AND (:districtId IS NULL OR c.districtId = :districtId)
               AND (:category IS NULL OR l.category = :category)
               AND (:maxPrice IS NULL OR l.discountedPrice <= :maxPrice)
               AND (:search IS NULL
@@ -48,7 +51,9 @@ public interface FoodListingRepository extends JpaRepository<FoodListing, Long> 
                    OR LOWER(r.name) LIKE :search
                    OR LOWER(CAST(l.category AS String)) LIKE :search)
             """)
-    Page<FoodListing> browse(@Param("category") ListingCategory category,
+    Page<FoodListing> browse(@Param("districtId") Long districtId,
+                             @Param("cityId") Long cityId,
+                             @Param("category") ListingCategory category,
                              @Param("search") String search,
                              @Param("maxPrice") BigDecimal maxPrice,
                              @Param("now") Instant now,

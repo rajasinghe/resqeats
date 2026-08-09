@@ -2,19 +2,7 @@ package com.ffms.resqeats.marketplace.order.enums;
 
 import java.util.Set;
 
-/**
- * Order status per BACKEND_SPEC.md §4.7 / §8 state machine.
- *
- * <p>Constants are lowercase so Jackson serializes them verbatim to match the
- * frontend contract. Transitions are owner-driven (and one customer action);
- * there is NO auto-advancer.</p>
- *
- * <pre>
- *   pending ──▶ accepted ──▶ preparing ──▶ ready ──▶ completed  (terminal)
- *      │  └────▶ rejected  (terminal)
- *      └───────▶ cancelled (terminal)
- * </pre>
- */
+
 public enum OrderStatus {
     pending,
     accepted,
@@ -24,10 +12,7 @@ public enum OrderStatus {
     completed,
     cancelled;
 
-    /**
-     * Whether a transition from this status to {@code target} is permitted.
-     * Enforced server-side; any violation → 409 ILLEGAL_TRANSITION.
-     */
+
     public boolean canTransitionTo(OrderStatus target) {
         return switch (this) {
             case pending -> target == accepted || target == rejected || target == cancelled;

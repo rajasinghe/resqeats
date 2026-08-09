@@ -27,8 +27,12 @@ public class ListingController {
     private final ListingService listingService;
 
     @GetMapping
-    @Operation(summary = "Browse active listings with embedded restaurant summary")
+    @Operation(summary = "Browse active listings with embedded restaurant summary",
+            description = "districtId/cityId scope the feed to the customer's area; "
+                    + "cityId narrows within a district. Both optional.")
     public ResponseEntity<PageEnvelope<ListingDto>> browse(
+            @RequestParam(required = false) Long districtId,
+            @RequestParam(required = false) Long cityId,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) BigDecimal maxPrice,
@@ -36,7 +40,7 @@ public class ListingController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
         return ResponseEntity.ok(listingService.browse(
-                category, search, maxPrice, sort,
+                districtId, cityId, category, search, maxPrice, sort,
                 PageParams.page(page), PageParams.pageSize(pageSize))
         );
     }

@@ -1,5 +1,6 @@
 package com.ffms.resqeats.marketplace.restaurant;
 
+import com.ffms.resqeats.marketplace.listing.enums.ListingCategory;
 import com.ffms.resqeats.marketplace.restaurant.dto.RestaurantDto;
 import com.ffms.resqeats.marketplace.restaurant.entity.Restaurant;
 import com.ffms.resqeats.marketplace.restaurant.repository.RestaurantRepository;
@@ -24,16 +25,17 @@ public class RestaurantService {
     private final RestaurantMapper restaurantMapper;
 
     @Transactional(readOnly = true)
-    public PageEnvelope<RestaurantDto> browse(String category, String search, int page, int pageSize) {
+    public PageEnvelope<RestaurantDto> browse(Long districtId, Long cityId, String category,
+                                              String search, int page, int pageSize) {
         // "name" is both the entity field and the column, so it is a valid sort
         // key for the native browse query.
         Pageable pageable = PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.ASC, "name"));
-        String cat = (category == null || category.isBlank()) ? null : category.trim();
+        ListingCategory cat = parseCategory(category);
         // The query does a bare LIKE, so build the pattern here.
         String q = (search == null || search.isBlank())
                 ? null
                 : "%" + search.trim().toLowerCase() + "%";
-        Page<Restaurant> results = restaurantRepository.browse(cat, q, pageable);
+        Page<Restaurant> results = restaurantRepository.browse(districtId, cityId, cat, q, pageable);
         return PageEnvelope.from(results, restaurantMapper::toDto);
     }
 
@@ -42,6 +44,18 @@ public class RestaurantService {
         return restaurantRepository.findById(id)
                 .map(restaurantMapper::toDto)
                 .orElseThrow(() -> ApiException.notFound("RESTAURANT_NOT_FOUND", "Restaurant not found."));
+    }
+
+    /** Category is now a listing enum, so an unknown value is a client error. */
+    private ListingCategory parseCategory(String category) {
+        if (category == null || category.isBlank()) {
+            return null;
+        }
+        try {
+            return ListingCategory.valueOf(category.trim());
+        } catch (IllegalArgumentException ex) {
+            throw ApiException.validation("Invalid category.", null);
+        }
     }
 
     /**

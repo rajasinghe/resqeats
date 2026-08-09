@@ -4,6 +4,7 @@ import com.ffms.resqeats.auth.entity.RefreshToken;
 import com.ffms.resqeats.auth.service.RefreshTokenService;
 import com.ffms.resqeats.exception.security.RefreshTokenException;
 import com.ffms.resqeats.jwt.JwtUtils;
+import com.ffms.resqeats.marketplace.location.LocationService;
 import com.ffms.resqeats.marketplace.auth.dto.AuthResponse;
 import com.ffms.resqeats.marketplace.auth.dto.LoginRequest;
 import com.ffms.resqeats.marketplace.auth.dto.RegisterRequest;
@@ -45,6 +46,7 @@ public class AuthService {
     private final JwtUtils jwtUtils;
     private final RefreshTokenService refreshTokenService;
     private final UserMapper userMapper;
+    private final LocationService locationService;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -64,11 +66,23 @@ public class AuthService {
             validateRestaurant(req.getRestaurant());
         }
 
+        // Owners must pick a location; for a customer it is just a default for the
+        // browse filter, so it stays optional.
+        Long restaurantCityId = isOwner
+                ? locationService.requireCity(req.getRestaurant().getCityId(),
+                        req.getRestaurant().getDistrictId(), "restaurant.cityId")
+                : null;
+        Long customerCityId = (!isOwner && req.getDefaultCityId() != null)
+                ? locationService.requireCity(req.getDefaultCityId(), null, "cityId")
+                : null;
+
         User user = User.builder()
                 .email(email)
                 .passwordHash(passwordEncoder.encode(req.getPassword()))
                 .role(SpecRole.toUserRole(role))
                 .name(req.getName())
+                .cityId(customerCityId)
+                .districtId(req.getDefaultCityId())
                 .status(UserStatus.ACTIVE)
                 .build();
         user = userRepository.save(user);
@@ -78,10 +92,10 @@ public class AuthService {
             Restaurant restaurant = Restaurant.builder()
                     .ownerId(user.getId())
                     .name(info.getName())
-                    // category is optional at signup (BACKEND_ADDITIONS §3) — default it; the
-                    // owner sets real categories when creating listings.
-                    .category(isBlank(info.getCategory()) ? "Meals" : info.getCategory())
+                    // No category is asked for at signup: it is implied by the
+                    // listings the owner goes on to create.
                     .address(info.getAddress())
+                    .cityId(restaurantCityId)
                     .rating(BigDecimal.ZERO)
                     .description("")
                     .build();
@@ -152,6 +166,12 @@ public class AuthService {
         if (info == null || isBlank(info.getAddress())) {
             missing.add(FieldDetail.builder().field("restaurant.address").issue("required").build());
         }
+        // Collected here rather than left to requireCity so a signup missing several
+        // fields reports them all at once instead of one per round-trip.
+        if (info == null || info.getCityId() == null) {
+            missing.add(FieldDetail.builder().field("restaurant.cityId").issue("required").build());
+        }
+        log.debug("sadasda:"+missing.toString());
         if (!missing.isEmpty()) {
             throw ApiException.validation("Restaurant details are required for owner accounts.", missing);
         }

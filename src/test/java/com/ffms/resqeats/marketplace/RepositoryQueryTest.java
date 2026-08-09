@@ -1,5 +1,9 @@
 package com.ffms.resqeats.marketplace;
 
+import com.ffms.resqeats.marketplace.listing.entity.FoodListing;
+import com.ffms.resqeats.marketplace.listing.enums.ListingCategory;
+import com.ffms.resqeats.marketplace.listing.enums.ListingStatus;
+import com.ffms.resqeats.marketplace.listing.repository.FoodListingRepository;
 import com.ffms.resqeats.marketplace.notification.entity.Notification;
 import com.ffms.resqeats.marketplace.notification.enums.NotificationType;
 import com.ffms.resqeats.marketplace.notification.repository.MktNotificationRepository;
@@ -20,6 +24,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +45,7 @@ class RepositoryQueryTest {
     @Autowired MktOrderRepository orderRepo;
     @Autowired MktNotificationRepository notificationRepo;
     @Autowired RestaurantRepository restaurantRepo;
+    @Autowired FoodListingRepository listingRepo;
 
     private static final long CUSTOMER_ID = 999_100L;
     private static final long LISTING_ID = 999_200L;
@@ -53,7 +60,6 @@ class RepositoryQueryTest {
         Restaurant restaurant = restaurantRepo.save(Restaurant.builder()
                 .ownerId(999_101L)
                 .name("Query Test Diner")
-                .category("Bakery")
                 .address("2 Test Lane")
                 .rating(BigDecimal.ZERO)
                 .description("")
@@ -177,31 +183,69 @@ class RepositoryQueryTest {
     }
 
     @Nested
-    @DisplayName("Restaurants — optional category/search")
+    @DisplayName("Restaurants — optional filters, category derived from listings")
     class Restaurants {
 
+        @BeforeEach
+        void seedListings() {
+            listingRepo.deleteAll();
+            // One Bakery listing, and one archived Desserts listing that must not
+            // make the restaurant show up under Desserts.
+            saveListing(ListingCategory.Bakery, ListingStatus.active);
+            saveListing(ListingCategory.Desserts, ListingStatus.archived);
+        }
+
+        private void saveListing(ListingCategory category, ListingStatus status) {
+            listingRepo.save(FoodListing.builder()
+                    .restaurantId(restaurantId)
+                    .title(category + " item")
+                    .description("seed")
+                    .category(category)
+                    .originalPrice(new BigDecimal("500.00"))
+                    .discountedPrice(new BigDecimal("200.00"))
+                    .quantityAvailable(3)
+                    .expiresAt(Instant.now().plus(6, ChronoUnit.HOURS))
+                    .co2SavedKg(new BigDecimal("1.00"))
+                    .status(status)
+                    .build());
+        }
+
         @Test
-        @DisplayName("no filters, sorted by a column name")
+        @DisplayName("no filters, sorted by name")
         void noFilters() {
-            var page = restaurantRepo.browse(null, null,
+            var page = restaurantRepo.browse(null, null, null, null,
                     PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "name")));
             assertThat(page.getContent()).isNotEmpty();
         }
 
         @Test
-        @DisplayName("category is matched case-insensitively")
-        void byCategory() {
-            var page = restaurantRepo.browse("bakery", null, PageRequest.of(0, 20));
-            assertThat(page.getContent()).anyMatch(r -> r.getId().equals(restaurantId));
+        @DisplayName("matches on the categories the restaurant actually lists")
+        void byDerivedCategory() {
+            assertThat(restaurantRepo.browse(null, null, ListingCategory.Bakery, null, PageRequest.of(0, 20))
+                    .getContent())
+                    .anyMatch(r -> r.getId().equals(restaurantId));
+
+            // Never listed Produce at all.
+            assertThat(restaurantRepo.browse(null, null, ListingCategory.Produce, null, PageRequest.of(0, 20))
+                    .getContent())
+                    .noneMatch(r -> r.getId().equals(restaurantId));
         }
 
         @Test
-        @DisplayName("search matches name or category via a pre-wrapped LIKE pattern")
+        @DisplayName("archived listings do not keep a category alive")
+        void archivedDoesNotCount() {
+            assertThat(restaurantRepo.browse(null, null, ListingCategory.Desserts, null, PageRequest.of(0, 20))
+                    .getContent())
+                    .noneMatch(r -> r.getId().equals(restaurantId));
+        }
+
+        @Test
+        @DisplayName("search matches the name via a pre-wrapped LIKE pattern")
         void bySearch() {
-            assertThat(restaurantRepo.browse(null, "%query test%", PageRequest.of(0, 20)).getContent())
+            assertThat(restaurantRepo.browse(null, null, null, "%query test%", PageRequest.of(0, 20)).getContent())
                     .anyMatch(r -> r.getId().equals(restaurantId));
 
-            assertThat(restaurantRepo.browse(null, "%nothing matches this%", PageRequest.of(0, 20))
+            assertThat(restaurantRepo.browse(null, null, null, "%nothing matches this%", PageRequest.of(0, 20))
                     .getTotalElements()).isZero();
         }
     }

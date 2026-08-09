@@ -1,5 +1,6 @@
 package com.ffms.resqeats.marketplace.user;
 
+import com.ffms.resqeats.marketplace.location.LocationService;
 import com.ffms.resqeats.marketplace.restaurant.entity.Restaurant;
 import com.ffms.resqeats.marketplace.restaurant.repository.RestaurantRepository;
 import com.ffms.resqeats.marketplace.user.dto.PublicUserDto;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class UserMapper {
 
     private final RestaurantRepository restaurantRepository;
+    private final LocationService locationService;
 
     public PublicUserDto toPublicUser(User user) {
         String restaurantId = null;
@@ -32,6 +34,8 @@ public class UserMapper {
                 .email(user.getEmail())
                 .role(SpecRole.fromUserRole(user.getRole()))
                 .restaurantId(restaurantId)
+                // Customers only: seeds the default location on the browse filter.
+                .location(locationService.locationOf(user.getCityId()))
                 .createdAt(user.getCreatedAt() != null
                         ? user.getCreatedAt().toInstant(java.time.ZoneOffset.UTC) : null)
                 .build();

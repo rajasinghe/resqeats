@@ -9,15 +9,7 @@ import org.springframework.web.socket.server.support.WebSocketHttpRequestHandler
 
 import java.util.Map;
 
-/**
- * Registers the raw {@code /realtime} WebSocket endpoint (BACKEND_SPEC.md §7.1) at
- * the low level, deliberately WITHOUT {@code @EnableWebSocket}: the legacy STOMP
- * config already uses {@code @EnableWebSocketMessageBroker}, and enabling both would
- * duplicate the {@code webSocketHandlerMapping} bean and fail startup.
- *
- * <p>Token auth is enforced inside {@link RealtimeWebSocketHandler}. With
- * {@code server.servlet.context-path=/api/v1} the effective URL is {@code /api/v1/realtime}.</p>
- */
+
 @Configuration
 public class RealtimeConfig {
 

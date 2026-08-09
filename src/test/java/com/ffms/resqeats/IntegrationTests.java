@@ -1,6 +1,7 @@
 package com.ffms.resqeats;
 
 import com.ffms.resqeats.marketplace.listing.repository.FoodListingRepository;
+import com.ffms.resqeats.marketplace.location.repository.CityRepository;
 import com.ffms.resqeats.marketplace.order.repository.MktOrderRepository;
 import com.ffms.resqeats.marketplace.restaurant.repository.RestaurantRepository;
 import org.junit.jupiter.api.AfterAll;
@@ -59,6 +60,14 @@ class IntegrationTests {
     @Autowired FoodListingRepository listingRepo;
     @Autowired MktOrderRepository orderRepo;
     @Autowired RestaurantRepository restaurantRepo;
+    @Autowired CityRepository cityRepo;
+
+    /** Owner signup now requires a seeded city; any real one will do here. */
+    private Long aCityId() {
+        return cityRepo.findAll().stream()
+                .filter(c -> c.getName().equals("Beruwala"))
+                .findFirst().orElseThrow().getId();
+    }
 
     // 1x1 transparent PNG
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -128,7 +137,8 @@ class IntegrationTests {
         post("/auth/register", Map.of(
                 "name", "Test Owner", "email", "it_owner@resqeats.test",
                 "password", "password123", "role", "owner",
-                "restaurant", Map.of("name", "IT Bakery", "category", "Bakery", "address", "1 Test St")), null);
+                "restaurant", Map.of("name", "IT Bakery", "category", "Bakery",
+                        "address", "1 Test St", "cityId", aCityId())), null);
         ownerToken = json(post("/auth/login", Map.of(
                 "email", "it_owner@resqeats.test", "password", "password123"), null))
                 .get("accessToken").asString();
@@ -234,20 +244,26 @@ class IntegrationTests {
     // ---------------------------------------------------------------- IT06 (addition §3)
     @Test
     @Order(6)
-    @DisplayName("IT06  Auth + MySQL  |  Owner signup without category -> restaurant created (defaulted)")
-    void it06_registerOwnerWithoutCategory() throws Exception {
+    @DisplayName("IT06  Auth + MySQL  |  Owner signup with location -> restaurant created & located")
+    void it06_registerOwnerWithLocation() throws Exception {
         ResponseEntity<String> reg = post("/auth/register", Map.of(
-                "name", "No Cat Owner", "email", "it_nocat@resqeats.test",
+                "name", "Located Owner", "email", "it_nocat@resqeats.test",
                 "password", "password123", "role", "owner",
-                "restaurant", Map.of("name", "No-Cat Kitchen", "address", "2 Test St")), null); // no category
+                "restaurant", Map.of("name", "Located Kitchen", "address", "2 Test St",
+                        "cityId", aCityId())), null);
         assertThat(reg.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         long ownerId = json(reg).at("/user/id").asLong();
         var restaurant = restaurantRepo.findByOwnerId(ownerId);
         assertThat(restaurant).isPresent();
-        assertThat(restaurant.get().getCategory()).isEqualTo("Meals"); // server-side default
+        assertThat(restaurant.get().getCityId()).isEqualTo(aCityId()); // location persisted
 
-        pass("IT06", "Auth <-> MySQL", "Owner signup (no category)", "restaurant created, category defaulted");
+        // Signup carries no category — a restaurant's categories come from the
+        // listings it later creates.
+        JsonNode created = json(reg).at("/user/restaurantId");
+        assertThat(created.isNull()).isFalse();
+
+        pass("IT06", "Auth <-> MySQL", "Owner signup (with location)", "restaurant created, city persisted");
     }
 
     // ---------------------------------------------------------------- IT07 (addition §4)

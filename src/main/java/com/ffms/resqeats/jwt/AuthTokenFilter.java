@@ -75,7 +75,21 @@ public class AuthTokenFilter extends OncePerRequestFilter {
      */
     private void authenticate(HttpServletRequest request) {
         String jwt = parseJwt(request);
-        if (jwt == null || !jwtUtils.validateJwtToken(jwt)) {
+        if (jwt == null) {
+            return;
+        }
+
+        try {
+            if (!jwtUtils.validateJwtToken(jwt)) {
+                return;
+            }
+        } catch (Exception e) {
+            // An expired or malformed token is treated as no token at all, not as
+            // an error. Rejecting here would 401 the *public* endpoints too, so a
+            // user whose access token lapsed could not load the signup form's
+            // location picker. Protected endpoints still 401 — the request simply
+            // stays unauthenticated and AuthEntryPointJwt handles it.
+            log.debug("Ignoring unusable bearer token: {}", e.getMessage());
             return;
         }
 

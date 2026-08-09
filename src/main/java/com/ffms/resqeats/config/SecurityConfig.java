@@ -96,6 +96,8 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll();
                     // Uploaded images are publicly fetchable; POST /uploads stays authenticated.
                     auth.requestMatchers(HttpMethod.GET, "/uploads/**").permitAll();
+                    // The signup form needs the district/city picker before any token exists.
+                    auth.requestMatchers(HttpMethod.GET, "/locations").permitAll();
                     auth.requestMatchers("/ws/**", "/ws-native/**", "/realtime/**").permitAll();
                     auth.requestMatchers("/actuator/health").permitAll();
 

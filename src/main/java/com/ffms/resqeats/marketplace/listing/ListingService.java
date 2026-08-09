@@ -35,13 +35,17 @@ public class ListingService {
     private final RestaurantRepository restaurantRepository;
     private final ListingMapper listingMapper;
 
+    /**
+     * @param districtId optional; restricts to restaurants in that district
+     * @param cityId     optional; narrows further to a single city
+     */
     @Transactional(readOnly = true)
-    public PageEnvelope<ListingDto> browse(String category, String search, BigDecimal maxPrice,
-                                           String sort, int page, int pageSize) {
+    public PageEnvelope<ListingDto> browse(Long districtId, Long cityId, String category, String search,
+                                           BigDecimal maxPrice, String sort, int page, int pageSize) {
         ListingCategory cat = parseCategory(category);
         Pageable pageable = PageRequest.of(page - 1, pageSize, resolveSort(sort));
         Page<FoodListing> results = listingRepository.browse(
-                cat, likePattern(search), maxPrice, Instant.now(), pageable);
+                districtId, cityId, cat, likePattern(search), maxPrice, Instant.now(), pageable);
         return toEnvelope(results);
     }
 

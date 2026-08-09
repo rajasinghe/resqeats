@@ -15,14 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * In-memory room registry and broadcaster for the {@code /realtime} namespace
- * (BACKEND_SPEC.md §7). Emits {@code { "event": ..., "data": ... }} JSON frames.
- *
- * <p>Events are at-least-once, best-effort hints (§7.5); clients reconcile via REST
- * on (re)connect, so a failed send is logged and ignored. For horizontal scaling
- * this in-memory registry would be fronted by a shared pub/sub (§7.5) — out of scope for v1.</p>
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j

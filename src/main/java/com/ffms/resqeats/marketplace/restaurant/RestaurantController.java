@@ -30,12 +30,15 @@ public class RestaurantController {
     @GetMapping
     @Operation(summary = "List/browse restaurants")
     public ResponseEntity<PageEnvelope<RestaurantDto>> browse(
+            @RequestParam(required = false) Long districtId,
+            @RequestParam(required = false) Long cityId,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
         return ResponseEntity.ok(restaurantService.browse(
-                category, search, PageParams.page(page), PageParams.pageSize(pageSize)));
+                districtId, cityId, category, search,
+                PageParams.page(page), PageParams.pageSize(pageSize)));
     }
 
     @GetMapping("/{id}")

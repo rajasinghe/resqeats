@@ -1,8 +1,13 @@
 package com.ffms.resqeats.marketplace.restaurant.entity;
 
 import com.ffms.resqeats.marketplace.common.MarketplaceEntity;
+import com.ffms.resqeats.marketplace.location.entity.City;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,7 +22,9 @@ import java.math.BigDecimal;
  * One-to-one with an owner (User with role=owner).
  */
 @Entity
-@Table(name = "mkt_restaurant")
+@Table(name = "mkt_restaurant", indexes = {
+        @Index(name = "idx_restaurant_city", columnList = "city_id")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -32,13 +39,26 @@ public class Restaurant extends MarketplaceEntity {
     @Column(nullable = false, length = 150)
     private String name;
 
-    /** Primary cuisine/category label. */
-    @Column(nullable = false, length = 100)
-    private String category;
+    // No category column: what a restaurant sells is whatever its listings say,
+    // and FoodListing.category is a constrained enum. A second, free-text copy
+    // here could only ever drift out of date or disagree with it.
 
-    /** Free-text address (geocoding out of scope for v1). */
+    /** Street line — the part a city cannot express ("214 Galle Road"). */
     @Column(nullable = false, length = 500)
     private String address;
+
+    /**
+     * FK → City. Nullable at the schema level so restaurants created before
+     * locations existed still load; required for new signups by request validation.
+     * The district is reached through the city, so there is nothing to keep in sync.
+     */
+    @Column(name = "city_id")
+    private Long cityId;
+
+    /** Read-only association (backed by city_id) for browse joins and display. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "city_id", insertable = false, updatable = false)
+    private City city;
 
     /** Cover image URL. */
     @Column(name = "image_url", length = 1000)

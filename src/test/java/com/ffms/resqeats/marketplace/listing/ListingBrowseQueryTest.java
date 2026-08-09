@@ -48,7 +48,6 @@ class ListingBrowseQueryTest {
         Restaurant restaurant = restaurantRepo.save(Restaurant.builder()
                 .ownerId(999_001L)
                 .name("Browse Test Kitchen")
-                .category("Meals")
                 .address("1 Test Road")
                 .rating(BigDecimal.ZERO)
                 .description("")
@@ -96,7 +95,7 @@ class ListingBrowseQueryTest {
         @Test
         @DisplayName("excludes expired and archived listings")
         void excludesExpiredAndArchived() {
-            var result = listingService.browse(null, null, null, null, 1, 20);
+            var result = listingService.browse(null, null,null, null, null, null, 1, 20);
 
             assertThat(titles(result)).containsExactlyInAnyOrder("Veg Curry Box", "Seafood Platter");
             // The count query must agree with the row query, or paging misreports.
@@ -106,47 +105,47 @@ class ListingBrowseQueryTest {
         @Test
         @DisplayName("all filters null — the IS NULL guards bind correctly")
         void allFiltersNull() {
-            var result = listingService.browse(null, null, null, null, 1, 20);
+            var result = listingService.browse(null, null,null, null, null, null, 1, 20);
             assertThat(result.getData()).hasSize(2);
         }
 
         @Test
         @DisplayName("category filter")
         void filtersByCategory() {
-            var result = listingService.browse("Bakery", null, null, null, 1, 20);
+            var result = listingService.browse(null, null,"Bakery", null, null, null, 1, 20);
             // Both Bakery rows are expired/archived, so none survive.
             assertThat(result.getData()).isEmpty();
 
-            var meals = listingService.browse("Meals", null, null, null, 1, 20);
+            var meals = listingService.browse(null, null,"Meals", null, null, null, 1, 20);
             assertThat(titles(meals)).containsExactlyInAnyOrder("Veg Curry Box", "Seafood Platter");
         }
 
         @Test
         @DisplayName("maxPrice filter")
         void filtersByMaxPrice() {
-            var result = listingService.browse(null, null, new BigDecimal("500.00"), null, 1, 20);
+            var result = listingService.browse(null, null,null, null, new BigDecimal("500.00"), null, 1, 20);
             assertThat(titles(result)).containsExactly("Veg Curry Box");
         }
 
         @Test
         @DisplayName("search matches title, restaurant name and category")
         void searchMatchesAcrossColumns() {
-            assertThat(titles(listingService.browse(null, "seafood", null, null, 1, 20)))
+            assertThat(titles(listingService.browse(null, null,null, "seafood", null, null, 1, 20)))
                     .containsExactly("Seafood Platter");
 
             // Restaurant name comes from the joined table.
-            assertThat(listingService.browse(null, "browse test", null, null, 1, 20).getData())
+            assertThat(listingService.browse(null, null,null, "browse test", null, null, 1, 20).getData())
                     .hasSize(2);
 
             // Category matching is a plain LIKE on the stored enum name.
-            assertThat(listingService.browse(null, "meals", null, null, 1, 20).getData())
+            assertThat(listingService.browse(null, null,null, "meals", null, null, 1, 20).getData())
                     .hasSize(2);
         }
 
         @Test
         @DisplayName("filters combine")
         void filtersCombine() {
-            var result = listingService.browse("Meals", "curry", new BigDecimal("500.00"), null, 1, 20);
+            var result = listingService.browse(null, null,"Meals", "curry", new BigDecimal("500.00"), null, 1, 20);
             assertThat(titles(result)).containsExactly("Veg Curry Box");
         }
     }
@@ -158,26 +157,26 @@ class ListingBrowseQueryTest {
         @Test
         @DisplayName("priceAsc / priceDesc")
         void sortsByPrice() {
-            assertThat(titles(listingService.browse(null, null, null, "priceAsc", 1, 20)))
+            assertThat(titles(listingService.browse(null, null,null, null, null, "priceAsc", 1, 20)))
                     .containsExactly("Veg Curry Box", "Seafood Platter");
 
-            assertThat(titles(listingService.browse(null, null, null, "priceDesc", 1, 20)))
+            assertThat(titles(listingService.browse(null, null,null, null, null, "priceDesc", 1, 20)))
                     .containsExactly("Seafood Platter", "Veg Curry Box");
         }
 
         @Test
         @DisplayName("expiringSoon")
         void sortsByExpiry() {
-            assertThat(titles(listingService.browse(null, null, null, "expiringSoon", 1, 20)))
+            assertThat(titles(listingService.browse(null, null,null, null, null, "expiringSoon", 1, 20)))
                     .containsExactly("Veg Curry Box", "Seafood Platter");
         }
 
         @Test
         @DisplayName("newest and the unknown-value default both execute")
         void sortsByCreatedAt() {
-            assertThat(listingService.browse(null, null, null, "newest", 1, 20).getData()).hasSize(2);
+            assertThat(listingService.browse(null, null,null, null, null, "newest", 1, 20).getData()).hasSize(2);
             // Unknown sort must fall back, not reach SQL.
-            assertThat(listingService.browse(null, null, null, "'; DROP TABLE mkt_food_listing; --", 1, 20)
+            assertThat(listingService.browse(null, null,null, null, null, "'; DROP TABLE mkt_food_listing; --", 1, 20)
                     .getData()).hasSize(2);
         }
     }
@@ -189,7 +188,7 @@ class ListingBrowseQueryTest {
         @Test
         @DisplayName("page size is honoured and totals come from the count query")
         void paginates() {
-            var page1 = listingService.browse(null, null, null, "priceAsc", 1, 1);
+            var page1 = listingService.browse(null, null,null, null, null, "priceAsc", 1, 1);
 
             assertThat(titles(page1)).containsExactly("Veg Curry Box");
             assertThat(page1.getPagination().getPage()).isEqualTo(1);
@@ -197,7 +196,7 @@ class ListingBrowseQueryTest {
             assertThat(page1.getPagination().getTotal()).isEqualTo(2);
             assertThat(page1.getPagination().getTotalPages()).isEqualTo(2);
 
-            var page2 = listingService.browse(null, null, null, "priceAsc", 2, 1);
+            var page2 = listingService.browse(null, null,null, null, null, "priceAsc", 2, 1);
             assertThat(titles(page2)).containsExactly("Seafood Platter");
         }
     }

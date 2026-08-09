@@ -17,15 +17,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.net.URI;
 import java.util.List;
 
-/**
- * Handler for the {@code /realtime} namespace (BACKEND_SPEC.md §7). Validates the
- * JWT on connect (token via {@code ?token=} query param or {@code Authorization}
- * header, §7.2), auto-joins the identity-derived rooms, and never accepts
- * client→server mutations (§7.4).
- *
- * <p>Registered at the low level (see {@link RealtimeConfig}) rather than via
- * {@code @EnableWebSocket}, to avoid clashing with the legacy STOMP broker.</p>
- */
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -89,10 +81,10 @@ public class RealtimeWebSocketHandler extends TextWebSocketHandler {
                 return tokens.get(0);
             }
         }
-        List<String> auth = session.getHandshakeHeaders().get("Authorization");
-        if (auth != null && !auth.isEmpty() && auth.get(0).startsWith("Bearer ")) {
-            return auth.get(0).substring(7);
-        }
+//        List<String> auth = session.getHandshakeHeaders().get("Authorization");
+//        if (auth != null && !auth.isEmpty() && auth.get(0).startsWith("Bearer ")) {
+//            return auth.get(0).substring(7);
+//        }
         return null;
     }
 

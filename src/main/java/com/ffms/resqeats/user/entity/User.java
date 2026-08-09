@@ -61,6 +61,17 @@ public class User extends BaseEntity {
     private UserStatus status = UserStatus.ACTIVE;
 
     /**
+     * Optional home city (FK → mkt_city). Not required to use the app — it only
+     * seeds the default location on the customer's browse filter. Owners carry
+     * their location on the restaurant instead.
+     */
+    @Column(name = "city_id")
+    private Long cityId;
+
+    @Column(name = "district_id")
+    private Long districtId;
+
+    /**
         * Associated merchant for MERCHANT_USER role users.
         * Per SRS: MERCHANT_USER users can only access their own merchant's outlets.
      */

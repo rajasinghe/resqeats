@@ -26,12 +26,22 @@ public class RegisterRequest {
     @NotBlank(message = "required")
     private String role;
 
+    /**
+     * Optional home city for customers — seeds the default location on their
+     * browse filter. Ignored for owners, whose location lives on the restaurant.
+     */
+    private Long defaultCityId;
+    private Long defaultDistrictId;
+
     private RestaurantInfo restaurant;
 
     @Data
     public static class RestaurantInfo {
         private String name;
-        private String category;
         private String address;
+        /** Required: FK → City, chosen from {@code GET /locations}. */
+        private Long cityId;
+        /** Optional cross-check that the city belongs to the district the user picked. */
+        private Long districtId;
     }
 }
